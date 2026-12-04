@@ -197,7 +197,8 @@ class StickerRouteTest(unittest.TestCase):
         self.assertIn("actual size", html)
         self.assertIn("no dithering", html)
         self.assertIn("label calibration", html)
-        self.assertIn("Download 4×2 PDF", html)
+        self.assertIn("Cookie label (single)", html)
+        self.assertIn("Mini pack label (8 ct)", html)
 
     def test_dashboard_links_stickers(self):
         html = self.client.get("/admin", headers=APP).get_data(as_text=True)

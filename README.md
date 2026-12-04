@@ -105,19 +105,26 @@ Batch week in admin is based on the **chosen pickup date’s weekend**, not the 
 1. Log in at `/admin`  
 2. Pick the batch week  
 3. **Cookie counts** — how many of each flavor to bake (singles + 6-pack mix)  
-4. **Print labels** — 4×2 thermal PDF (packing labels, then cookie labels). The same page prints 2 in round logo stickers.  
+4. **Print labels** — 4×2 thermal PDF. Choose **Cookie label (single)** or **Mini pack label (8 ct)**; each has its own optional weight. The same page prints 2 in round logo stickers.  
 5. **Print order list** — names, Sat/Sun, items, paid vs collect (letter size)  
 6. **Print bake sheet** — totals for the oven (letter size)  
 
 ## Printing labels (MUNBYN 4×2 thermal)
 
-**Print labels** downloads one PDF, `labels-4x2.pdf`. Every page is 4 in wide × 2 in tall, one label per page. Packing labels for paid orders come first (customer, order number, pickup or delivery, date, items). Cottage-food cookie labels follow. The order list and the bake sheet stay letter-size.
+**Print labels** builds one PDF, `labels-4x2.pdf`. Every page is 4 in wide × 2 in tall, one label per page. Packing labels for paid orders come first (customer, order number, pickup or delivery, date, items). Cottage-food cookie labels follow. The order list and the bake sheet stay letter-size.
+
+Two choices, not a toggle:
+
+- **Cookie label (single)** — Regular · 1 ct, with its own optional net weight.
+- **Mini pack label (8 ct)** — Mini · 8 ct, with its own optional net weight.
+
+Leave a card’s weight blank to omit it. A saved default in `DEFAULT_NET_WEIGHTS_G` applies only to that size. Mini weight is never copied or divided from the regular cookie. **Preview** downloads the PDF. **Print** in the SCC Admin app sends that card’s PDF straight to the paired printer (`?inline=1` through `SCCPrinter`).
 
 Run the printer’s label-gap calibration once when you load a roll.
 
 ### From the phone
 
-In the SCC Admin app, **Print** on this page sends `labels-4x2.pdf` straight to the paired printer, and **Print** in the stickers section sends the 2×2 sticker PDF. **Test print** there is one 2×2 sticker. Download stays available. See `android-admin/README.md` for pairing.
+In the SCC Admin app, **Print** on either cookie card sends that card’s PDF straight to the paired printer, and **Print** in the stickers section sends the 2×2 sticker PDF. **Test print** there is one 2×2 sticker. **Preview** downloads the cookie PDF. See `android-admin/README.md` for pairing.
 
 Otherwise, open the PDF in the MUNBYN app, or use Android’s print sheet. Paper size 4×2 in. Scale **Actual size / 100%**. No margins. No dithering or photo mode.
 

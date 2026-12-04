@@ -476,21 +476,29 @@ class ThermalRouteTest(unittest.TestCase):
         self.assertIn("MUNBYN", html)
         self.assertIn("4×2", html)
         self.assertIn("packing label", html)
-        self.assertIn("Download 4×2 PDF", html)
+        self.assertIn("Cookie label (single)", html)
+        self.assertIn("Mini pack label (8 ct)", html)
         self.assertIn("label-gap calibration", html)
         self.assertIn("Actual size / 100%", html)
         self.assertIn('method="get"', html)
-        self.assertIn('name="size"', html)
-        self.assertIn('value="regular"', html)
-        self.assertIn('value="mini"', html)
-        self.assertIn('name="count"', html)
-        self.assertIn('value="1"', html)
-        self.assertIn('data-default-count="1"', html)
-        self.assertIn('data-default-count="8"', html)
-        self.assertIn('name="net_wt"', html)
-        self.assertIn("Cookies in the pack", html)
-        self.assertIn("Switching size clears the weight", html)
-        self.assertIn('net.value = ""', html)
+        self.assertEqual(html.count('name="net_wt"'), 2)
+        self.assertIn('id="regular-net-wt"', html)
+        self.assertIn('id="mini-net-wt"', html)
+        self.assertIn('id="regular-label-form"', html)
+        self.assertIn('id="mini-label-form"', html)
+        self.assertIn('name="size" value="regular"', html)
+        self.assertIn('name="size" value="mini"', html)
+        self.assertIn('name="count" value="1"', html)
+        self.assertIn('name="count" value="8"', html)
+        self.assertIn('id="regular-print"', html)
+        self.assertIn('id="mini-print"', html)
+        self.assertIn('id="regular-preview"', html)
+        self.assertIn('id="mini-preview"', html)
+        self.assertIn("/static/js/admin-print.js", html)
+        self.assertEqual(html.count('inline: "1"'), 3)
+        self.assertNotIn("data-default-count", html)
+        self.assertNotIn("Switching size clears", html)
+        self.assertNotIn('type="radio"', html)
 
     def test_pdf_download_ignores_format(self):
         texts = []
@@ -571,6 +579,35 @@ class ThermalRouteTest(unittest.TestCase):
         self.assertIn("Mini · 8 ct · Net Wt. 90 g (3.17 oz)", text)
         self.assertIn("Tree nuts (Macadamia, Almonds)", text)
         self.assertIn(DISCLOSURE, text)
+
+    def test_inline_print_keeps_each_size_and_its_own_weight(self):
+        saved = dict(DEFAULT_NET_WEIGHTS_G)
+        try:
+            DEFAULT_NET_WEIGHTS_G.clear()
+            DEFAULT_NET_WEIGHTS_G[("macadamia-white-chocolate", "regular")] = 96
+            resp = self.client.get(
+                f"/admin/print/labels.pdf?batch={BATCH}&qty_macadamia=1&size=mini&count=8&inline=1",
+                headers=APP,
+            )
+            self.assertEqual(resp.status_code, 200)
+            disposition = resp.headers["Content-Disposition"]
+            self.assertIn("inline", disposition.lower())
+            self.assertNotIn("attachment", disposition.lower())
+            text = _text(_pages(resp.data)[0])
+            self.assertIn("Mini · 8 ct", text)
+            self.assertIn("Macadamia White Chocolate Mini Cookies", text)
+            self.assertNotIn("Net Wt", text)
+            self.assertNotIn("96", text)
+            weighed = self.client.get(
+                f"/admin/print/labels.pdf?batch={BATCH}&qty_macadamia=1&size=mini&inline=1&net_wt=48",
+                headers=APP,
+            )
+            weighed_text = _text(_pages(weighed.data)[0])
+            self.assertIn("Mini · 8 ct · Net Wt. 48 g (1.69 oz)", weighed_text)
+            self.assertNotIn("96", weighed_text)
+        finally:
+            DEFAULT_NET_WEIGHTS_G.clear()
+            DEFAULT_NET_WEIGHTS_G.update(saved)
 
     def test_nothing_to_print_redirects(self):
         resp = self.client.get(
