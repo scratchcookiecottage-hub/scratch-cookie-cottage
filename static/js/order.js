@@ -3,7 +3,7 @@
   if (!form) return;
 
   const priceIndividual = parseInt(form.dataset.priceIndividual || "400", 10);
-  const priceSixPack = parseInt(form.dataset.priceSixPack || "2000", 10);
+  const priceSixPack = parseInt(form.dataset.priceSixPack || "2200", 10);
   const priceMinisPack = parseInt(form.dataset.priceMinisPack || "1000", 10);
   const minisPerPack = parseInt(form.dataset.minisPerPack || "8", 10);
   const deliveryFee = parseInt(form.dataset.deliveryFee || "0", 10);
@@ -202,6 +202,9 @@
 
   // ── Pickup calendar ─────────────────────────────────────
 
+  // "0" while Sunday pickup is paused (Saturday only). Missing = enabled.
+  const sundayPickup = form.dataset.sundayPickup !== "0";
+
   let slots = [];
   try {
     slots = JSON.parse(form.dataset.pickupSlots || "[]");
@@ -262,6 +265,36 @@
     return y + "-" + pad(m + 1) + "-" + pad(d);
   }
 
+  function selectedSlot() {
+    const iso = pickupInput ? pickupInput.value : "";
+    return iso && slotByDate[iso] ? slotByDate[iso] : null;
+  }
+
+  function syncDateFulfillment() {
+    const slot = selectedSlot();
+    // Market days (slot.market) are market pickup only: no cottage pickup, no delivery.
+    const market = !!(slot && slot.market);
+    const deliveryRadio = form.querySelector('input[name="fulfillment"][value="delivery"]');
+    const pickupRadio = form.querySelector('input[name="fulfillment"][value="pickup"]');
+    const marketRadio = form.querySelector('input[name="fulfillment"][value="market"]');
+    const marketLabel = document.getElementById("fulfillment-market-label");
+    const note = document.getElementById("sunday-market-note");
+    if (marketRadio) {
+      marketRadio.disabled = !market;
+      if (marketLabel) marketLabel.hidden = !market;
+    }
+    if (pickupRadio) pickupRadio.disabled = market;
+    if (deliveryRadio) deliveryRadio.disabled = market;
+    if (market) {
+      if (marketRadio) marketRadio.checked = true;
+    } else if (marketRadio && marketRadio.checked && pickupRadio) {
+      pickupRadio.checked = true;
+    }
+    if (note) note.hidden = !market;
+    syncDelivery();
+    recalc();
+  }
+
   function setSelected(iso) {
     if (pickupInput) pickupInput.value = iso || "";
     if (selectedLabel) {
@@ -270,12 +303,18 @@
         selectedLabel.className = "pack-status";
       } else {
         const slot = slotByDate[iso];
-        selectedLabel.textContent = slot
-          ? "Selected: " + slot.label
-          : "Selected: " + iso;
+        if (slot && slot.market) {
+          selectedLabel.textContent =
+            "Selected: " + slot.label + " — market pickup only, 10am–2pm";
+        } else {
+          selectedLabel.textContent = slot
+            ? "Selected: " + slot.label
+            : "Selected: " + iso;
+        }
         selectedLabel.className = "pack-status ok-box";
       }
     }
+    syncDateFulfillment();
     // Refresh selected styles
     if (calGrid) {
       calGrid.querySelectorAll(".cal-day").forEach(function (el) {
@@ -321,15 +360,17 @@
       cell.dataset.date = iso;
 
       const slot = slotByDate[iso];
-      const dow = new Date(viewY, viewM, day).getDay(); // 0 Sun … 5 Fri 6 Sat
-      const isWeekendPickup = dow === 5 || dow === 6;
+      const dow = new Date(viewY, viewM, day).getDay(); // 0 Sun … 6 Sat
+      const isWeekendPickup = dow === 6 || (sundayPickup && dow === 0);
 
       if (!isWeekendPickup) {
         cell.classList.add("muted");
         cell.disabled = true;
-        cell.title = "Pickup is Friday or Saturday only";
+        cell.title = sundayPickup
+          ? "Pickup is Saturday or Sunday only"
+          : "Pickup is Saturday only";
       } else if (!slot) {
-        // Fri/Sat outside our booking horizon
+        // Sat/Sun outside our booking horizon
         cell.classList.add("locked");
         cell.disabled = true;
         cell.title = "Outside booking window";
@@ -339,7 +380,10 @@
         cell.title = slot.reason || "Unavailable (past weekly cutoff)";
       } else {
         cell.classList.add("available");
-        cell.title = "Pickup " + slot.label;
+        cell.title =
+          slot.market
+            ? "Market pickup only " + slot.label
+            : "Pickup " + slot.label;
         cell.addEventListener("click", function () {
           setSelected(iso);
         });
@@ -395,15 +439,33 @@
   // Block submit without a valid date
   form.addEventListener("submit", function (e) {
     const val = pickupInput ? pickupInput.value : "";
-    if (!val || !slotByDate[val] || !slotByDate[val].available) {
+    const slot = val ? slotByDate[val] : null;
+    if (!val || !slot || !slot.available) {
       e.preventDefault();
       if (selectedLabel) {
-        selectedLabel.textContent =
-          "Please select an available Friday or Saturday on the calendar.";
+        selectedLabel.textContent = sundayPickup
+          ? "Please select an available Saturday or Sunday on the calendar."
+          : "Please select an available Saturday on the calendar.";
         selectedLabel.className = "pack-status warn-box";
       }
       const cal = document.getElementById("pickup-calendar");
       if (cal) cal.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (slot.market && fulfillment() !== "market") {
+      e.preventDefault();
+      if (selectedLabel) {
+        selectedLabel.textContent =
+          "That Sunday is market pickup only at the Triangle Farmers Market. Cottage pickup and delivery are not available that day.";
+        selectedLabel.className = "pack-status warn-box";
+      }
+    } else if (!slot.market && fulfillment() === "market") {
+      e.preventDefault();
+      if (selectedLabel) {
+        selectedLabel.textContent =
+          "Market pickup is only available on market days. Choose cottage pickup or delivery.";
+        selectedLabel.className = "pack-status warn-box";
+      }
     }
   });
 

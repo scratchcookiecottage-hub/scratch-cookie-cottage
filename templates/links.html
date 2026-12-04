@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Links | Scratch Cookie Cottage | Austin Small-Batch Cookies</title>
+  <meta name="description" content="Order scratch-made cookies and Minis Packs, follow Scratch Cookie Cottage on Instagram and Facebook{% if market_dates_active %}, and find us at the {{ sunday_market.name }} in Austin on {{ market_dates_amp }}{% endif %}.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.scratchcookiecottage.com/links">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Scratch Cookie Cottage | Links">
+  <meta property="og:description" content="Order scratch-made cookies and Minis Packs, follow Scratch Cookie Cottage on Instagram and Facebook{% if market_dates_active %}, and find us at the {{ sunday_market.name }} in Austin on {{ market_dates_amp }}{% endif %}.">
+  <meta property="og:url" content="https://www.scratchcookiecottage.com/links">
+  <meta property="og:image" content="https://www.scratchcookiecottage.com/static/images/chocolate_chip.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="/static/images/favicon.png">
+  <link rel="apple-touch-icon" href="/static/images/apple-touch-icon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Lato:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0}
+    body{background:#FDF9F5;color:#3D3229;font-family:"Lato",system-ui,sans-serif;line-height:1.45;-webkit-text-size-adjust:100%}
+    .wrap{max-width:420px;margin:0 auto;padding:28px 20px 32px;text-align:center}
+    .logo{display:block;width:120px;height:auto;margin:0 auto 14px}
+    h1{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:34px;line-height:1.1;margin:0 0 8px}
+    .intro{font-size:18px;color:#5a4a3f;margin:0 0 22px}
+    .links{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+    .btn{display:flex;align-items:center;justify-content:center;min-height:56px;width:100%;padding:14px 18px;border-radius:14px;background:#3D3229;color:#fff;font-size:18px;font-weight:700;text-decoration:none;box-shadow:0 8px 24px rgba(61,50,41,.08)}
+    .btn:hover,.btn:focus-visible{background:#5a4a3f}
+    .btn:focus-visible{outline:3px solid #C68B59;outline-offset:2px}
+    .btn.alt{background:#fff;color:#3D3229;border:2px solid #3D3229}
+    .btn.alt:hover,.btn.alt:focus-visible{background:#f0e6dc}
+    .info{margin:26px 0 0;padding:18px;border-radius:14px;background:#f0e6dc;font-size:17px}
+    .info h2{font-family:"Cormorant Garamond",Georgia,serif;font-size:24px;margin:0 0 6px}
+    .info p{margin:4px 0}
+    footer{margin-top:24px;font-size:15px;color:#6b5b4f}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <img class="logo" src="/static/images/logo.svg" alt="Scratch Cookie Cottage logo" width="120">
+    <h1>Scratch Cookie Cottage</h1>
+    <p class="intro">Small-batch cookies, made from scratch in Austin. Thanks for stopping by!</p>
+    <ul class="links">
+      <li><a class="btn" href="/order">Order Cookies Online</a></li>
+      <li><a class="btn alt" href="https://www.instagram.com/scratchcookiecottage/" target="_blank" rel="noopener">Follow on Instagram @scratchcookiecottage</a></li>
+      <li><a class="btn alt" href="https://www.facebook.com/ScratchCookieCottage" target="_blank" rel="noopener">Like us on Facebook</a></li>
+    </ul>
+    <section class="info">
+      {% if market_dates_active %}
+      <p><strong>Find us at the {{ sunday_market.name }}: {{ market_dates_amp }}, {{ market_hours }}.</strong> 722 W. 46th St., card only.</p>
+      {% endif %}
+      {% if sunday_pickup_enabled %}
+      <p>Order online for Saturday or Sunday cottage pickup or local delivery.{% if market_dates_active %} Market Sundays are pickup only.{% endif %}</p>
+      {% else %}
+      <p>Order online for Saturday cottage pickup or local delivery.</p>
+      {% endif %}
+    </section>
+    <footer>&copy; Scratch Cookie Cottage, Austin, TX</footer>
+  </main>
+</body>
+</html>

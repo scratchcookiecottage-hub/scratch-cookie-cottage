@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ business_name }}{% endblock %}</title>
   {% block meta %}
-  <meta name="description" content="Small-batch cookies from Scratch Cookie Cottage in Austin, Texas. Order online for Friday or Saturday pickup.">
+  <meta name="description" content="Small-batch cookies from Scratch Cookie Cottage in Austin, Texas. {{ fulfillment_phrase }}.">
   {% endblock %}
   <link rel="canonical" href="{{ public_base_url }}{{ request.path }}">
   {% block og %}
@@ -78,11 +78,25 @@
         <a href="{{ url_for('merch') }}">Merch</a>
         <span aria-hidden="true">·</span>
         <a href="{{ url_for('wholesale') }}">Wholesale</a>
+        {% if market_active %}
         <span aria-hidden="true">·</span>
         <a href="{{ url_for('markets') }}">Markets</a>
+        {% endif %}
         {% if instagram_url %}
           <span aria-hidden="true">·</span>
           <a href="{{ instagram_url }}" target="_blank" rel="noopener">Instagram</a>
+        {% endif %}
+        {% if facebook_url %}
+          <span aria-hidden="true">·</span>
+          <a href="{{ facebook_url }}" target="_blank" rel="noopener noreferrer">Facebook</a>
+        {% endif %}
+      </p>
+      <p>
+        {% if market_dates_active %}
+        {{ fulfillment_phrase }},
+        {{ sunday_market.place }}, {{ sunday_market.address }}.
+        {% else %}
+        {{ fulfillment_phrase }}.
         {% endif %}
       </p>
       <p>

@@ -14,6 +14,16 @@
       </strong>
       {{ order | order_pickup_display }}
     </p>
+    {% if order.fulfillment != 'delivery' and order.pickup_day == 'sunday' and is_market_date(order.pickup_date) %}
+    <p>
+      <strong>Market pickup:</strong>
+      {{ sunday_market.name }}, {{ sunday_market.place }},
+      {{ sunday_market.address }}, {{ market_hours }}.
+      Market pickup only — no cottage pickup or delivery on market days.
+    </p>
+    {% elif order.fulfillment != 'delivery' and order.pickup_day in ('saturday', 'sunday') %}
+    <p>Pickup is at our cottage. We’ll email you the address.</p>
+    {% endif %}
     <p><strong>Fulfillment:</strong> {{ order.fulfillment | capitalize }}</p>
     {% if order.fulfillment == 'delivery' and order.address %}
       <p><strong>Address:</strong> {{ order.address }}</p>
