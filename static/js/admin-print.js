@@ -3,7 +3,7 @@
    Any admin page whose PDF pages are already the label size can use this.
    Dots = page points / 72 * 203, so a 4×2 in label and a 2×2 in sticker
    take the same bridge. In a normal browser SCCPrinter is missing and
-   bind() does nothing; Download stays the only button.
+   bind() does nothing; Preview or Download stays available.
 
    SCCDirectPrint.bind({
      printButton, downloadButton, statusEl, printerBar, printerNameEl,

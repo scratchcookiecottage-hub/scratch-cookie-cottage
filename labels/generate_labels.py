@@ -20,7 +20,6 @@ BUSINESS_NAME = "Scratch Cookie Cottage"
 DSHS_ID = "17384"
 PRODUCER_LINE = f"DSHS ID #{DSHS_ID}"
 WEBSITE = "scratchcookiecottage.com"
-NET_WT = "Net Wt. 90 g (3.17 oz)"
 
 # Texas Health & Safety Code §437.0193 — must be exact, all caps
 DISCLOSURE = (
@@ -29,6 +28,43 @@ DISCLOSURE = (
 )
 
 CROSS_CONTACT = "Made in a kitchen that also processes peanuts and tree nuts."
+
+# White Miso Peanut Butter recipe text (batch formula, includes almond extract).
+# Allergens below are rebuilt from this string so almond extract stays
+# declared as Tree nuts (Almonds).
+WHITE_MISO_INGREDIENTS = (
+    "Unbleached Flour, Peanut Butter, Butter, Sugar, Brown Sugar, "
+    "Peanuts, Eggs, White Miso, Vanilla, Honey, Almond Extract, Salt."
+)
+
+
+def contains_from_ingredients(ingredients: str) -> str:
+    """Major-allergen line from recipe wording, heaviest-style groups first."""
+    text = (ingredients or "").lower()
+    parts: list[str] = []
+    if "flour" in text or "wheat" in text:
+        parts.append("Wheat")
+    if "egg" in text:
+        parts.append("Eggs")
+    if "butter" in text or "milk" in text:
+        parts.append("Milk")
+    if "soy" in text or "miso" in text:
+        parts.append("Soy")
+    if "peanut" in text:
+        parts.append("Peanuts")
+    nuts: list[str] = []
+    if "macadamia" in text:
+        nuts.append("Macadamia")
+    if "almond" in text:
+        nuts.append("Almonds")
+    if "pecan" in text:
+        nuts.append("Pecans")
+    if nuts:
+        parts.append("Tree nuts (" + ", ".join(nuts) + ")")
+    if not parts:
+        return "Contains: See ingredients"
+    return "Contains: " + ", ".join(parts)
+
 
 FLAVORS = [
     {
@@ -62,11 +98,8 @@ FLAVORS = [
     {
         "id": "white-miso-peanut-butter",
         "name": "White Miso Peanut Butter",
-        "contains": "Contains: Wheat, Eggs, Milk, Soy, Peanuts, Tree nuts (Almonds)",
-        "ingredients": (
-            "Unbleached Flour, Peanut Butter, Butter, Sugar, Brown Sugar, "
-            "Peanuts, Eggs, White Miso, Vanilla, Honey, Almond Extract, Salt."
-        ),
+        "contains": contains_from_ingredients(WHITE_MISO_INGREDIENTS),
+        "ingredients": WHITE_MISO_INGREDIENTS,
     },
 ]
 

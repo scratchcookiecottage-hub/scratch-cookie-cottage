@@ -7,12 +7,10 @@
 
   <h1>Print labels</h1>
   <p class="lead">{{ batch_label }} · {{ order_count }} paid order(s)</p>
-  <p>Counts start from this week’s bake sheet. Change a number if you need extra cookies or fewer, then download the 4×2 thermal PDF.</p>
+  <p>Counts start from this week’s bake sheet. Change a number if you need extra labels or fewer, then use <strong>Cookie label (single)</strong> or <strong>Mini pack label (8 ct)</strong>.</p>
   <p>The PDF is one label per page for the MUNBYN: <strong>a packing label for each paid order</strong>, then the cookie labels. A packing label shows the customer, order number, pickup or delivery, the date, and the items. Address, phone, and payment stay on the order list.</p>
 
-  <form id="label-print-form" method="get" action="{{ url_for('admin_print_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
-    <input type="hidden" name="batch" value="{{ selected_batch }}">
-
+  <div class="panel" style="text-align:left; max-width:560px;">
     <table class="admin-table" style="margin:0;">
       <thead>
         <tr>
@@ -54,13 +52,35 @@
     </p>
 
     <div class="btn-row" style="justify-content:flex-start; margin-top:16px;">
-      <button class="btn" type="button" id="direct-print" hidden>Print</button>
-      <button class="btn" type="submit" id="download-pdf">Download 4×2 PDF</button>
       <button class="btn secondary" type="button" id="reset-ordered">Reset to ordered</button>
+    </div>
+  </div>
+
+  <form id="regular-label-form" method="get" action="{{ url_for('admin_print_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
+    <input type="hidden" name="batch" value="{{ selected_batch }}">
+    <input type="hidden" name="size" value="regular">
+    <input type="hidden" name="count" value="1">
+    <h2 style="font-size:1.2rem; margin:0 0 6px;">Cookie label (single)</h2>
+    <p style="margin:0 0 12px;">Prints “Regular, 1 ct” on the 4×2 cottage-food label. No net weight.</p>
+    <div class="btn-row" style="justify-content:flex-start;">
+      <button class="btn" type="button" id="regular-print">Print</button>
+      <button class="btn secondary" type="submit" id="regular-preview">Preview</button>
     </div>
   </form>
 
-  <p style="margin-top:20px; color:var(--muted); max-width:560px;">
+  <form id="mini-label-form" method="get" action="{{ url_for('admin_print_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
+    <input type="hidden" name="batch" value="{{ selected_batch }}">
+    <input type="hidden" name="size" value="mini">
+    <input type="hidden" name="count" value="8">
+    <h2 style="font-size:1.2rem; margin:0 0 6px;">Mini pack label (8 ct)</h2>
+    <p style="margin:0 0 12px;">Prints “Mini, 8 ct”. One flavor per pack. No net weight.</p>
+    <div class="btn-row" style="justify-content:flex-start;">
+      <button class="btn" type="button" id="mini-print">Print</button>
+      <button class="btn secondary" type="submit" id="mini-preview">Preview</button>
+    </div>
+  </form>
+
+  <p style="margin-top:4px; color:var(--muted); max-width:560px;">
     MUNBYN 4×2 in roll. Run label-gap calibration once.
     From the phone, open the PDF in the MUNBYN app or Android print: paper 4×2, <strong>Actual size / 100%</strong>, no margins, no dithering.
     From a PC, use the MUNBYN driver with a 4×2 paper size, Actual size / 100%, no margins.
@@ -119,7 +139,38 @@
       cookies += n;
     });
     if (cookieEl) cookieEl.textContent = cookies;
-    pagesEl.textContent = cookies + extra;
+    if (pagesEl) pagesEl.textContent = cookies + extra;
+    syncQty();
+  }
+
+  function syncQty() {
+    ["regular-label-form", "mini-label-form"].forEach(function (id) {
+      var form = document.getElementById(id);
+      if (!form) return;
+      form.querySelectorAll("input[data-qty-copy]").forEach(function (el) {
+        el.remove();
+      });
+      inputs.forEach(function (src) {
+        var hidden = document.createElement("input");
+        hidden.type = "hidden";
+        hidden.name = src.name;
+        hidden.value = src.value;
+        hidden.setAttribute("data-qty-copy", "1");
+        form.appendChild(hidden);
+      });
+    });
+  }
+
+  function pdfUrl(form, extra) {
+    syncQty();
+    var params = new URLSearchParams(new FormData(form));
+    Object.keys(extra || {}).forEach(function (key) {
+      params.set(key, extra[key]);
+    });
+    var action = form.getAttribute("action") || form.action;
+    var pdf = new URL(action, window.location.href);
+    pdf.search = params.toString();
+    return pdf.toString();
   }
 
   inputs.forEach(function (el) {
@@ -141,20 +192,22 @@
   }
   refresh();
 
-  if (window.SCCDirectPrint) {
-    function pdfUrl(form, extra) {
-      var params = new URLSearchParams(new FormData(form));
-      Object.keys(extra || {}).forEach(function (key) {
-        params.set(key, extra[key]);
-      });
-      var action = form.getAttribute("action") || form.action;
-      var pdf = new URL(action, window.location.href);
-      pdf.search = params.toString();
-      return pdf.toString();
-    }
+  ["regular-label-form", "mini-label-form"].forEach(function (id) {
+    var form = document.getElementById(id);
+    if (form) form.addEventListener("submit", syncQty);
+  });
+
+  function directUnavailable() {
+    var status = document.getElementById("print-status");
+    if (!status) return;
+    status.hidden = false;
+    status.textContent = "Direct print runs in the SCC Admin app. Use Preview to download the PDF.";
+  }
+
+  if (window.SCCDirectPrint && SCCDirectPrint.present()) {
     SCCDirectPrint.bind({
-      printButton: document.getElementById("direct-print"),
-      downloadButton: document.getElementById("download-pdf"),
+      printButton: document.getElementById("regular-print"),
+      downloadButton: document.getElementById("regular-preview"),
       statusEl: document.getElementById("print-status"),
       printerBar: document.getElementById("printer-bar"),
       printerNameEl: document.getElementById("printer-name"),
@@ -163,15 +216,29 @@
       testWidthMm: 50.8,
       testHeightMm: 50.8,
       url: function () {
-        return pdfUrl(document.getElementById("label-print-form"), { inline: "1" });
+        return pdfUrl(document.getElementById("regular-label-form"), { inline: "1" });
       },
-      extraPrints: [{
-        button: document.getElementById("sticker-print"),
-        downloadButton: document.getElementById("sticker-download"),
-        url: function () {
-          return pdfUrl(document.getElementById("sticker-form"), { inline: "1" });
+      extraPrints: [
+        {
+          button: document.getElementById("mini-print"),
+          downloadButton: document.getElementById("mini-preview"),
+          url: function () {
+            return pdfUrl(document.getElementById("mini-label-form"), { inline: "1" });
+          },
         },
-      }],
+        {
+          button: document.getElementById("sticker-print"),
+          downloadButton: document.getElementById("sticker-download"),
+          url: function () {
+            return pdfUrl(document.getElementById("sticker-form"), { inline: "1" });
+          },
+        },
+      ],
+    });
+  } else {
+    ["regular-print", "mini-print"].forEach(function (id) {
+      var button = document.getElementById(id);
+      if (button) button.addEventListener("click", directUnavailable);
     });
   }
 })();

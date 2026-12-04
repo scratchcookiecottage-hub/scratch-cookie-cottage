@@ -15,18 +15,22 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from reportlab.pdfgen import canvas  # noqa: E402
+
 from labels.generate_labels import (  # noqa: E402
     COOKIE_ID_TO_FLAVOR_ID,
     DISCLOSURE,
     DSHS_ID,
     FLAVORS,
     PRODUCER_LINE,
+    contains_from_ingredients,
 )
 from labels.thermal import (  # noqa: E402
     LABEL_H,
     LABEL_W,
-    QR_URL,
     build_labels_pdf,
+    cookie_label_plan,
+    draw_cookie_label,
 )
 
 APP = {"X-SCC-App": "test-thermal-gate"}
@@ -39,6 +43,42 @@ def _pages(pdf: bytes) -> list:
 
 def _text(page) -> str:
     return " ".join((page.extract_text() or "").split())
+
+
+class _RecordingCanvas(canvas.Canvas):
+    """Records the text actually drawn, with the font size in force."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.ops = []
+        self._font = ""
+        self._size = 0
+
+    def setFont(self, psfontname, size, leading=None):
+        self._font = psfontname
+        self._size = size
+        super().setFont(psfontname, size, leading)
+
+    def _record(self, text):
+        self.ops.append((self._font, self._size, text))
+
+    def drawString(self, x, y, text, **kwargs):
+        self._record(text)
+        super().drawString(x, y, text, **kwargs)
+
+    def drawRightString(self, x, y, text, **kwargs):
+        self._record(text)
+        super().drawRightString(x, y, text, **kwargs)
+
+    def drawCentredString(self, x, y, text, **kwargs):
+        self._record(text)
+        super().drawCentredString(x, y, text, **kwargs)
+
+
+def _drawn(flavor, **kwargs):
+    recorder = _RecordingCanvas(io.BytesIO(), pagesize=(LABEL_W, LABEL_H))
+    plan = draw_cookie_label(recorder, flavor, **kwargs)
+    return plan, recorder.ops
 
 
 def _assert_thermal_page(test: unittest.TestCase, page) -> None:
@@ -105,35 +145,139 @@ class ThermalPdfTest(unittest.TestCase):
                 self.assertIn(flavor["name"], text)
                 allergen = flavor["contains"].split(":", 1)[1].strip()
                 self.assertIn(allergen, text)
-                self.assertIn("CONTAINS:", text)
+                self.assertIn("Contains:", text)
+                self.assertIn("Regular, 1 ct", text)
+                self.assertIn("Scratch Cookie Cottage", text)
+                self.assertNotIn("Net Wt", text)
+                self.assertNotIn("Mini Cookies", text)
 
-    def test_qr_points_at_order(self):
-        self.assertTrue(QR_URL.endswith("/order"))
-        self.assertEqual(QR_URL, "https://www.scratchcookiecottage.com/order")
+    def test_no_net_weight_anywhere(self):
+        root = Path(__file__).resolve().parents[1]
+        needles = ("Net Wt", "net_wt", "DEFAULT_NET_WEIGHTS", "3.17 oz", "90 g")
+        paths = list((root / "labels").glob("*.py"))
+        paths += list((root / "templates").rglob("*.html"))
+        paths += list((root / "tests").glob("*.py"))
+        paths.append(root / "README.md")
+        paths.append(root / "app.py")
+        paths.append(root / "static" / "js" / "admin-print.js")
+        for path in paths:
+            if path.resolve() == Path(__file__).resolve():
+                continue
+            source = path.read_text()
+            for needle in needles:
+                self.assertNotIn(needle, source, f"{path.relative_to(root)} contains {needle}")
+        cookie_for_flavor = {fid: cid for cid, fid in COOKIE_ID_TO_FLAVOR_ID.items()}
+        for flavor in FLAVORS:
+            for size, line in (("regular", "Regular, 1 ct"), ("mini", "Mini, 8 ct")):
+                with self.subTest(flavor=flavor["id"], size=size):
+                    text = _text(_pages(build_labels_pdf(
+                        {cookie_for_flavor[flavor["id"]]: 1},
+                        size=size,
+                    ))[0])
+                    self.assertIn(line, text)
+                    self.assertNotIn("Net Wt", text)
+                    self.assertNotIn("90 g", text)
+                    self.assertNotIn("3.17", text)
 
-    def test_cookie_overflow_is_an_error(self):
+    def test_count_lines_and_product_names(self):
+        regular = _text(_pages(build_labels_pdf({"peanut_butter": 1}))[0])
+        self.assertIn("White Miso Peanut Butter Cookies", regular)
+        self.assertIn("Regular, 1 ct", regular)
+        self.assertIn("Scratch Cookie Cottage", regular)
+        self.assertNotIn("Net Wt", regular)
+        mini = _text(_pages(build_labels_pdf({"peanut_butter": 1}, size="mini"))[0])
+        self.assertIn("White Miso Peanut Butter Mini Cookies", mini)
+        self.assertIn("Mini, 8 ct", mini)
+        self.assertNotIn("Regular, 1 ct", mini)
+        self.assertNotIn("Net Wt", mini)
+
+    def test_minimum_font_sizes_and_exact_disclosure(self):
+        for flavor in FLAVORS:
+            for size in ("regular", "mini"):
+                with self.subTest(flavor=flavor["id"], size=size):
+                    plan, ops = _drawn(flavor, size=size)
+                    self.assertEqual([op[2] for op in ops], [line["text"] for line in plan["lines"]])
+                    self.assertEqual([op[1] for op in ops], [line["size"] for line in plan["lines"]])
+                    for _font, size_pt, _text_line in ops:
+                        self.assertGreaterEqual(size_pt, 6)
+                    disclosure = [line for line in plan["lines"] if line["role"] == "disclosure"]
+                    contains = [line for line in plan["lines"] if line["role"] == "contains"]
+                    dshs = [line for line in plan["lines"] if line["role"] == "dshs"]
+                    self.assertEqual(" ".join(line["text"] for line in disclosure), DISCLOSURE)
+                    self.assertTrue(all(line["size"] >= 7 and "Bold" in line["font"] for line in disclosure))
+                    self.assertTrue(contains)
+                    self.assertTrue(all(line["size"] >= 7 and "Bold" in line["font"] for line in contains))
+                    self.assertEqual(dshs[0]["text"], f"DSHS ID #{DSHS_ID}")
+                    self.assertEqual(dshs[0]["size"], 7)
+                    titles = [line for line in plan["lines"] if line["role"] == "title"]
+                    self.assertTrue(all(12 <= line["size"] <= 14 for line in titles))
+                    self.assertIn("Made in a kitchen that also processes peanuts and tree nuts.", [
+                        line["text"] for line in plan["lines"]
+                    ])
+
+    def test_tree_nuts_are_named_and_white_miso_lists_almonds(self):
+        expected = {
+            "brown-butter-chocolate-chip": [],
+            "macadamia-white-chocolate": ["Macadamia", "Almonds"],
+            "salted-caramel-chocolate-pecan": ["Pecans"],
+            "white-miso-peanut-butter": ["Almonds"],
+        }
+        for flavor in FLAVORS:
+            with self.subTest(flavor=flavor["id"]):
+                contains = flavor["contains"]
+                self.assertTrue(contains.startswith("Contains:"))
+                for nut in expected[flavor["id"]]:
+                    self.assertIn("Tree nuts", contains)
+                    self.assertIn(nut, contains)
+                if flavor["id"] == "white-miso-peanut-butter":
+                    self.assertIn("Peanuts", contains)
+                    self.assertIn("Almond Extract", flavor["ingredients"])
+                    regenerated = contains_from_ingredients(flavor["ingredients"])
+                    self.assertIn("Tree nuts (Almonds)", regenerated)
+                    self.assertEqual(flavor["contains"], regenerated)
+                text = _text(_pages(build_labels_pdf({
+                    next(cid for cid, fid in COOKIE_ID_TO_FLAVOR_ID.items() if fid == flavor["id"]): 1,
+                }))[0])
+                self.assertIn(contains.split(":", 1)[1].strip(), text)
+
+    def test_long_ingredients_are_dropped_not_shrunk(self):
         flavor = {
             "id": "too-long",
             "name": "Brown Butter Chocolate Chip",
             "contains": "Contains: Wheat, Eggs, Milk, Soy, Tree nuts (Pecans), Peanuts",
             "ingredients": " ".join(["Unbleached"] * 80),
         }
-        with self.assertRaises(ValueError) as caught:
-            build_labels_pdf({"custom": 1}, extra_flavors={"custom": flavor})
-        message = str(caught.exception)
-        self.assertIn("not shrunk", message)
-        self.assertIn("Cookie", message)
+        plan, ops = _drawn(flavor)
+        self.assertFalse(plan["ingredients_included"])
+        drawn = " ".join(text for _font, _size, text in ops)
+        self.assertNotIn("Unbleached", drawn)
+        self.assertIn(DISCLOSURE, drawn)
+        self.assertIn("Contains: Wheat, Eggs, Milk, Soy, Tree nuts (Pecans), Peanuts", drawn)
+        self.assertTrue(all(size >= 6 for _font, size, _text in ops))
+        self.assertTrue(all(size >= 7 for _font, size, text in ops if text.startswith("Contains:")))
+        pages = _pages(build_labels_pdf({"custom": 1}, extra_flavors={"custom": flavor}))
+        self.assertEqual(len(pages), 1)
+        text = _text(pages[0])
+        self.assertNotIn("Unbleached", text)
+        self.assertIn(DISCLOSURE, text)
 
-    def test_long_product_name_is_an_error(self):
+    def test_long_product_name_wraps_at_12_pt(self):
         flavor = {
             "id": "long-name",
             "name": "Extraordinarily Long Seasonal Brown Butter Pecan Macadamia",
             "contains": "Contains: Wheat",
             "ingredients": "Flour, Butter, Sugar.",
         }
-        with self.assertRaises(ValueError) as caught:
-            build_labels_pdf({"custom": 1}, extra_flavors={"custom": flavor})
-        self.assertIn("not shrunk", str(caught.exception))
+        plan, ops = _drawn(flavor)
+        titles = [line for line in plan["lines"] if line["role"] == "title"]
+        self.assertGreaterEqual(len(titles), 2)
+        self.assertTrue(all(line["size"] >= 12 for line in titles))
+        drawn = " ".join(text for _font, _size, text in ops)
+        self.assertIn("Extraordinarily Long Seasonal Brown Butter Pecan Macadamia Cookies", drawn)
+        self.assertIn(DISCLOSURE, drawn)
+        self.assertFalse(plan["ingredients_included"])
+        self.assertNotIn("Flour, Butter, Sugar", drawn)
+        self.assertTrue(all(size >= 6 for _font, size, _text in ops))
 
     def test_packing_label_shows_order_fields(self):
         slip = {
@@ -264,10 +408,28 @@ class ThermalRouteTest(unittest.TestCase):
         self.assertIn("MUNBYN", html)
         self.assertIn("4×2", html)
         self.assertIn("packing label", html)
-        self.assertIn("Download 4×2 PDF", html)
+        self.assertIn("Cookie label (single)", html)
+        self.assertIn("Mini pack label (8 ct)", html)
         self.assertIn("label-gap calibration", html)
         self.assertIn("Actual size / 100%", html)
         self.assertIn('method="get"', html)
+        self.assertNotIn("net_wt", html)
+        self.assertNotIn("Net Wt", html)
+        self.assertIn('id="regular-label-form"', html)
+        self.assertIn('id="mini-label-form"', html)
+        self.assertIn('name="size" value="regular"', html)
+        self.assertIn('name="size" value="mini"', html)
+        self.assertIn('name="count" value="1"', html)
+        self.assertIn('name="count" value="8"', html)
+        self.assertIn('id="regular-print"', html)
+        self.assertIn('id="mini-print"', html)
+        self.assertIn('id="regular-preview"', html)
+        self.assertIn('id="mini-preview"', html)
+        self.assertIn("/static/js/admin-print.js", html)
+        self.assertEqual(html.count('inline: "1"'), 3)
+        self.assertNotIn("data-default-count", html)
+        self.assertNotIn("Switching size clears", html)
+        self.assertNotIn('type="radio"', html)
 
     def test_pdf_download_ignores_format(self):
         texts = []
@@ -324,6 +486,53 @@ class ThermalRouteTest(unittest.TestCase):
         self.assertIn(DISCLOSURE, cookie)
         self.assertIn("Brown Butter Chocolate Chip Cookie", cookie)
         self.assertNotIn(DISCLOSURE, packing)
+
+    def test_default_url_is_regular_one_count_without_weight(self):
+        resp = self.client.get(
+            f"/admin/print/labels.pdf?batch={BATCH}&qty_chocolate_chip=1",
+            headers=APP,
+        )
+        self.assertEqual(resp.status_code, 200)
+        text = _text(_pages(resp.data)[0])
+        self.assertIn("Regular, 1 ct", text)
+        self.assertIn("Brown Butter Chocolate Chip Cookies", text)
+        self.assertNotIn("Net Wt", text)
+        self.assertNotIn("Mini", text)
+
+    def test_mini_url_defaults_count_and_prints_weight(self):
+        resp = self.client.get(
+            f"/admin/print/labels.pdf?batch={BATCH}&qty_macadamia=1&size=mini",
+            headers=APP,
+        )
+        self.assertEqual(resp.status_code, 200)
+        text = _text(_pages(resp.data)[0])
+        self.assertIn("Macadamia White Chocolate Mini Cookies", text)
+        self.assertIn("Mini, 8 ct", text)
+        self.assertNotIn("Net Wt", text)
+        self.assertIn("Tree nuts (Macadamia, Almonds)", text)
+        self.assertIn(DISCLOSURE, text)
+
+    def test_inline_print_keeps_each_size_without_weight(self):
+        resp = self.client.get(
+            f"/admin/print/labels.pdf?batch={BATCH}&qty_peanut_butter=1&size=mini&count=8&inline=1",
+            headers=APP,
+        )
+        self.assertEqual(resp.status_code, 200)
+        disposition = resp.headers["Content-Disposition"]
+        self.assertIn("inline", disposition.lower())
+        self.assertNotIn("attachment", disposition.lower())
+        text = _text(_pages(resp.data)[0])
+        self.assertIn("Mini, 8 ct", text)
+        self.assertIn("White Miso Peanut Butter Mini Cookies", text)
+        self.assertIn("Tree nuts (Almonds)", text)
+        self.assertNotIn("Net Wt", text)
+        regular = self.client.get(
+            f"/admin/print/labels.pdf?batch={BATCH}&qty_chocolate_chip=1&size=regular&inline=1",
+            headers=APP,
+        )
+        regular_text = _text(_pages(regular.data)[0])
+        self.assertIn("Regular, 1 ct", regular_text)
+        self.assertNotIn("Net Wt", regular_text)
 
     def test_nothing_to_print_redirects(self):
         resp = self.client.get(
