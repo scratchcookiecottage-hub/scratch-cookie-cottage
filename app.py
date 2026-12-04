@@ -1207,6 +1207,9 @@ def admin_print_labels_pdf():
             title=f"Scratch Cookie Cottage labels — {batch_week_label(selected)}",
             extra_flavors=extra,
             order_slips=slips,
+            size=request.values.get("size"),
+            count=request.values.get("count"),
+            net_wt_g=request.values.get("net_wt"),
         )
     except ImportError:
         flash(

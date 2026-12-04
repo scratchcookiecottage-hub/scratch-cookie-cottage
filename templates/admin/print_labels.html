@@ -13,6 +13,41 @@
   <form id="label-print-form" method="get" action="{{ url_for('admin_print_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
     <input type="hidden" name="batch" value="{{ selected_batch }}">
 
+    <fieldset style="border:0; padding:0; margin:0 0 16px;">
+      <legend style="font-weight:700; margin-bottom:8px;">Cookie pack</legend>
+      <div style="display:flex; flex-wrap:wrap; gap:12px 18px; align-items:center;">
+        <label>
+          <input type="radio" name="size" value="regular" checked data-default-count="1">
+          Regular
+        </label>
+        <label>
+          <input type="radio" name="size" value="mini" data-default-count="8">
+          Mini
+        </label>
+        <label>
+          Cookies in the pack
+          <input id="pack-count" type="number" name="count" value="1" min="1" max="99" step="1" inputmode="numeric" style="width:4.5rem; padding:8px 10px;">
+        </label>
+        <label>
+          Net Wt (g, optional)
+          <input type="number" name="net_wt" value="" min="0" step="0.01" inputmode="decimal" placeholder="omit" style="width:6.5rem; padding:8px 10px;">
+        </label>
+      </div>
+      <p style="margin:8px 0 0; color:var(--muted);">Printed on each cookie label. Regular starts at 1 ct, Mini at 8 ct. Leave weight blank to omit it.</p>
+    </fieldset>
+    <script>
+    (function () {
+      var radios = document.querySelectorAll('input[name="size"]');
+      var count = document.getElementById("pack-count");
+      if (!count) return;
+      radios.forEach(function (r) {
+        r.addEventListener("change", function () {
+          if (r.checked) count.value = r.getAttribute("data-default-count");
+        });
+      });
+    })();
+    </script>
+
     <table class="admin-table" style="margin:0;">
       <thead>
         <tr>
