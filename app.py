@@ -1227,6 +1227,32 @@ def admin_print_labels_pdf():
     )
 
 
+@app.route("/admin/print/stickers.pdf")
+@admin_required
+def admin_print_stickers_pdf():
+    try:
+        from labels.stickers import build_stickers_pdf, clamp_sticker_qty
+
+        qty = clamp_sticker_qty(request.args.get("qty"))
+        pdf = build_stickers_pdf(qty)
+    except ImportError:
+        flash(
+            "Sticker printing needs the reportlab package. "
+            "In a PythonAnywhere Bash console run: pip install reportlab",
+            "error",
+        )
+        return redirect(url_for("admin_print_labels"))
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("admin_print_labels"))
+    return send_file(
+        BytesIO(pdf),
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name="logo-stickers-2in.pdf",
+    )
+
+
 MAJOR_ALLERGENS = (
     "Wheat",
     "Eggs",
