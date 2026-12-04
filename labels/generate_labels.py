@@ -21,25 +21,6 @@ DSHS_ID = "17384"
 PRODUCER_LINE = f"DSHS ID #{DSHS_ID}"
 WEBSITE = "scratchcookiecottage.com"
 
-# Net weight in grams, keyed by (flavor id, "regular" or "mini").
-# Leave an entry out to print no weight for that pack size. Mini is never
-# copied or scaled from the regular weight (no regular/8). The print page
-# has a separate Net Wt field on the single-cookie card and on the mini
-# card; each one overrides only that size. Cookie ids work too:
-# chocolate_chip, macadamia, salted_caramel, peanut_butter.
-#
-#   ("brown-butter-chocolate-chip", "regular"): ...
-#   ("brown-butter-chocolate-chip", "mini"): ...
-#   ("macadamia-white-chocolate", "regular"): ...
-#   ("macadamia-white-chocolate", "mini"): ...
-#   ("salted-caramel-chocolate-pecan", "regular"): ...
-#   ("salted-caramel-chocolate-pecan", "mini"): ...
-#   ("white-miso-peanut-butter", "regular"): ...
-#   ("white-miso-peanut-butter", "mini"): ...
-#   ("seasonal", "regular"): ...
-#   ("seasonal", "mini"): ...
-DEFAULT_NET_WEIGHTS_G: dict[tuple[str, str], float] = {}
-
 # Texas Health & Safety Code §437.0193 — must be exact, all caps
 DISCLOSURE = (
     "THIS PRODUCT WAS PRODUCED IN A PRIVATE RESIDENCE THAT IS NOT "
@@ -47,6 +28,43 @@ DISCLOSURE = (
 )
 
 CROSS_CONTACT = "Made in a kitchen that also processes peanuts and tree nuts."
+
+# White Miso Peanut Butter recipe text (batch formula, includes almond extract).
+# Allergens below are rebuilt from this string so almond extract stays
+# declared as Tree nuts (Almonds).
+WHITE_MISO_INGREDIENTS = (
+    "Unbleached Flour, Peanut Butter, Butter, Sugar, Brown Sugar, "
+    "Peanuts, Eggs, White Miso, Vanilla, Honey, Almond Extract, Salt."
+)
+
+
+def contains_from_ingredients(ingredients: str) -> str:
+    """Major-allergen line from recipe wording, heaviest-style groups first."""
+    text = (ingredients or "").lower()
+    parts: list[str] = []
+    if "flour" in text or "wheat" in text:
+        parts.append("Wheat")
+    if "egg" in text:
+        parts.append("Eggs")
+    if "butter" in text or "milk" in text:
+        parts.append("Milk")
+    if "soy" in text or "miso" in text:
+        parts.append("Soy")
+    if "peanut" in text:
+        parts.append("Peanuts")
+    nuts: list[str] = []
+    if "macadamia" in text:
+        nuts.append("Macadamia")
+    if "almond" in text:
+        nuts.append("Almonds")
+    if "pecan" in text:
+        nuts.append("Pecans")
+    if nuts:
+        parts.append("Tree nuts (" + ", ".join(nuts) + ")")
+    if not parts:
+        return "Contains: See ingredients"
+    return "Contains: " + ", ".join(parts)
+
 
 FLAVORS = [
     {
@@ -80,11 +98,8 @@ FLAVORS = [
     {
         "id": "white-miso-peanut-butter",
         "name": "White Miso Peanut Butter",
-        "contains": "Contains: Wheat, Eggs, Milk, Soy, Peanuts, Tree nuts (Almonds)",
-        "ingredients": (
-            "Unbleached Flour, Peanut Butter, Butter, Sugar, Brown Sugar, "
-            "Peanuts, Eggs, White Miso, Vanilla, Honey, Almond Extract, Salt."
-        ),
+        "contains": contains_from_ingredients(WHITE_MISO_INGREDIENTS),
+        "ingredients": WHITE_MISO_INGREDIENTS,
     },
 ]
 

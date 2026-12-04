@@ -19,21 +19,18 @@ from reportlab.pdfgen import canvas  # noqa: E402
 
 from labels.generate_labels import (  # noqa: E402
     COOKIE_ID_TO_FLAVOR_ID,
-    DEFAULT_NET_WEIGHTS_G,
     DISCLOSURE,
     DSHS_ID,
     FLAVORS,
     PRODUCER_LINE,
+    contains_from_ingredients,
 )
 from labels.thermal import (  # noqa: E402
     LABEL_H,
     LABEL_W,
     build_labels_pdf,
     cookie_label_plan,
-    default_net_weight_g,
     draw_cookie_label,
-    format_net_weight,
-    label_weight_g,
 )
 
 APP = {"X-SCC-App": "test-thermal-gate"}
@@ -149,124 +146,56 @@ class ThermalPdfTest(unittest.TestCase):
                 allergen = flavor["contains"].split(":", 1)[1].strip()
                 self.assertIn(allergen, text)
                 self.assertIn("Contains:", text)
-                self.assertIn("Regular · 1 ct", text)
+                self.assertIn("Regular, 1 ct", text)
+                self.assertIn("Scratch Cookie Cottage", text)
                 self.assertNotIn("Net Wt", text)
                 self.assertNotIn("Mini Cookies", text)
 
-    def test_no_hardcoded_net_weight(self):
-        self.assertEqual(DEFAULT_NET_WEIGHTS_G, {})
+    def test_no_net_weight_anywhere(self):
         root = Path(__file__).resolve().parents[1]
-        for rel in ("labels/thermal.py", "labels/generate_labels.py", "app.py"):
-            source = (root / rel).read_text()
-            self.assertNotIn("Net Wt. 90 g", source, rel)
-            self.assertNotIn("3.17 oz", source, rel)
+        needles = ("Net Wt", "net_wt", "DEFAULT_NET_WEIGHTS", "3.17 oz", "90 g")
+        paths = list((root / "labels").glob("*.py"))
+        paths += list((root / "templates").rglob("*.html"))
+        paths += list((root / "tests").glob("*.py"))
+        paths.append(root / "README.md")
+        paths.append(root / "app.py")
+        paths.append(root / "static" / "js" / "admin-print.js")
+        for path in paths:
+            if path.resolve() == Path(__file__).resolve():
+                continue
+            source = path.read_text()
+            for needle in needles:
+                self.assertNotIn(needle, source, f"{path.relative_to(root)} contains {needle}")
         cookie_for_flavor = {fid: cid for cid, fid in COOKIE_ID_TO_FLAVOR_ID.items()}
         for flavor in FLAVORS:
-            for size in ("regular", "mini"):
+            for size, line in (("regular", "Regular, 1 ct"), ("mini", "Mini, 8 ct")):
                 with self.subTest(flavor=flavor["id"], size=size):
                     text = _text(_pages(build_labels_pdf(
                         {cookie_for_flavor[flavor["id"]]: 1},
                         size=size,
                     ))[0])
+                    self.assertIn(line, text)
                     self.assertNotIn("Net Wt", text)
                     self.assertNotIn("90 g", text)
                     self.assertNotIn("3.17", text)
 
-    def test_weight_prints_only_when_given(self):
-        self.assertEqual(format_net_weight(90), "Net Wt. 90 g (3.17 oz)")
-        self.assertEqual(format_net_weight(100), "Net Wt. 100 g (3.53 oz)")
-        self.assertEqual(format_net_weight(45.5), "Net Wt. 45.5 g (1.60 oz)")
-        pages = _pages(build_labels_pdf({"chocolate_chip": 1}, net_wt_g="90"))
-        text = _text(pages[0])
-        self.assertIn("Regular · 1 ct · Net Wt. 90 g (3.17 oz)", text)
-        self.assertIn("Brown Butter Chocolate Chip Cookies", text)
-        blank = _text(_pages(build_labels_pdf({"chocolate_chip": 1}, net_wt_g=""))[0])
-        self.assertNotIn("Net Wt", blank)
-
-    def test_mini_count_line_and_title(self):
-        text = _text(_pages(build_labels_pdf({"peanut_butter": 1}, size="mini"))[0])
-        self.assertIn("White Miso Peanut Butter Mini Cookies", text)
-        self.assertIn("Mini · 8 ct", text)
-        self.assertNotIn("Regular ·", text)
-        self.assertNotIn("Net Wt", text)
-        custom = _text(_pages(build_labels_pdf(
-            {"peanut_butter": 1}, size="mini", count=6, net_wt_g=40,
-        ))[0])
-        self.assertIn("Mini · 6 ct · Net Wt. 40 g (1.41 oz)", custom)
-
-    def test_mini_weight_is_never_taken_from_regular(self):
-        """A regular default, or regular/8, must not appear on a mini label."""
-        import inspect
-
-        for fn in (default_net_weight_g, label_weight_g):
-            source = inspect.getsource(fn)
-            self.assertNotIn("/ 8", source)
-            self.assertNotIn("/8", source)
-        saved = dict(DEFAULT_NET_WEIGHTS_G)
-        flavor = next(f for f in FLAVORS if f["id"] == "brown-butter-chocolate-chip")
-        try:
-            DEFAULT_NET_WEIGHTS_G.clear()
-            DEFAULT_NET_WEIGHTS_G[("brown-butter-chocolate-chip", "regular")] = 96
-            DEFAULT_NET_WEIGHTS_G[("chocolate_chip", "regular")] = 96
-            self.assertEqual(default_net_weight_g("chocolate_chip", "regular"), 96)
-            self.assertIsNone(default_net_weight_g("chocolate_chip", "mini"))
-            self.assertIsNone(default_net_weight_g("brown-butter-chocolate-chip", "mini"))
-            self.assertIsNone(label_weight_g(flavor, "mini", None))
-            self.assertIsNone(label_weight_g(flavor, "mini", ""))
-            text = _text(_pages(build_labels_pdf({"chocolate_chip": 1}, size="mini"))[0])
-            self.assertIn("Mini · 8 ct", text)
-            self.assertNotIn("Net Wt", text)
-            self.assertNotIn("96", text)
-            # 96 g / 8 cookies would be 12 g (0.42 oz). That must not be inferred.
-            self.assertNotIn("12 g", text)
-            self.assertNotIn("0.42", text)
-            regular = _text(_pages(build_labels_pdf({"chocolate_chip": 1}))[0])
-            self.assertIn("Regular · 1 ct · Net Wt. 96 g (3.39 oz)", regular)
-
-            DEFAULT_NET_WEIGHTS_G[("chocolate_chip", "mini")] = 33
-            self.assertEqual(default_net_weight_g("chocolate_chip", "mini"), 33)
-            self.assertEqual(default_net_weight_g("chocolate_chip", "regular"), 96)
-            mini_default = _text(_pages(build_labels_pdf(
-                {"chocolate_chip": 1}, size="mini",
-            ))[0])
-            self.assertIn("Mini · 8 ct · Net Wt. 33 g (1.16 oz)", mini_default)
-            self.assertNotIn("96", mini_default)
-            typed = _text(_pages(build_labels_pdf(
-                {"chocolate_chip": 1}, size="mini", net_wt_g=28,
-            ))[0])
-            self.assertIn("Mini · 8 ct · Net Wt. 28 g (0.99 oz)", typed)
-            self.assertNotIn("96", typed)
-            self.assertNotIn("33 g", typed)
-        finally:
-            DEFAULT_NET_WEIGHTS_G.clear()
-            DEFAULT_NET_WEIGHTS_G.update(saved)
-
-    def test_per_flavor_defaults_differ_by_size_and_yield_to_the_run(self):
-        saved = dict(DEFAULT_NET_WEIGHTS_G)
-        try:
-            DEFAULT_NET_WEIGHTS_G.clear()
-            DEFAULT_NET_WEIGHTS_G[("brown-butter-chocolate-chip", "regular")] = 80
-            DEFAULT_NET_WEIGHTS_G[("chocolate_chip", "mini")] = 40
-            regular = _text(_pages(build_labels_pdf({"chocolate_chip": 1}))[0])
-            mini = _text(_pages(build_labels_pdf({"chocolate_chip": 1}, size="mini"))[0])
-            self.assertIn("Net Wt. 80 g (2.82 oz)", regular)
-            self.assertNotIn("40 g", regular)
-            self.assertIn("Mini · 8 ct · Net Wt. 40 g (1.41 oz)", mini)
-            self.assertNotIn("80 g", mini)
-            override = _text(_pages(build_labels_pdf(
-                {"chocolate_chip": 1}, size="mini", net_wt_g=55,
-            ))[0])
-            self.assertIn("Net Wt. 55 g (1.94 oz)", override)
-            self.assertNotIn("40 g", override)
-        finally:
-            DEFAULT_NET_WEIGHTS_G.clear()
-            DEFAULT_NET_WEIGHTS_G.update(saved)
+    def test_count_lines_and_product_names(self):
+        regular = _text(_pages(build_labels_pdf({"peanut_butter": 1}))[0])
+        self.assertIn("White Miso Peanut Butter Cookies", regular)
+        self.assertIn("Regular, 1 ct", regular)
+        self.assertIn("Scratch Cookie Cottage", regular)
+        self.assertNotIn("Net Wt", regular)
+        mini = _text(_pages(build_labels_pdf({"peanut_butter": 1}, size="mini"))[0])
+        self.assertIn("White Miso Peanut Butter Mini Cookies", mini)
+        self.assertIn("Mini, 8 ct", mini)
+        self.assertNotIn("Regular, 1 ct", mini)
+        self.assertNotIn("Net Wt", mini)
 
     def test_minimum_font_sizes_and_exact_disclosure(self):
         for flavor in FLAVORS:
             for size in ("regular", "mini"):
                 with self.subTest(flavor=flavor["id"], size=size):
-                    plan, ops = _drawn(flavor, size=size, net_wt_g=90)
+                    plan, ops = _drawn(flavor, size=size)
                     self.assertEqual([op[2] for op in ops], [line["text"] for line in plan["lines"]])
                     self.assertEqual([op[1] for op in ops], [line["size"] for line in plan["lines"]])
                     for _font, size_pt, _text_line in ops:
@@ -303,6 +232,9 @@ class ThermalPdfTest(unittest.TestCase):
                 if flavor["id"] == "white-miso-peanut-butter":
                     self.assertIn("Peanuts", contains)
                     self.assertIn("Almond Extract", flavor["ingredients"])
+                    regenerated = contains_from_ingredients(flavor["ingredients"])
+                    self.assertIn("Tree nuts (Almonds)", regenerated)
+                    self.assertEqual(flavor["contains"], regenerated)
                 text = _text(_pages(build_labels_pdf({
                     next(cid for cid, fid in COOKIE_ID_TO_FLAVOR_ID.items() if fid == flavor["id"]): 1,
                 }))[0])
@@ -481,9 +413,8 @@ class ThermalRouteTest(unittest.TestCase):
         self.assertIn("label-gap calibration", html)
         self.assertIn("Actual size / 100%", html)
         self.assertIn('method="get"', html)
-        self.assertEqual(html.count('name="net_wt"'), 2)
-        self.assertIn('id="regular-net-wt"', html)
-        self.assertIn('id="mini-net-wt"', html)
+        self.assertNotIn("net_wt", html)
+        self.assertNotIn("Net Wt", html)
         self.assertIn('id="regular-label-form"', html)
         self.assertIn('id="mini-label-form"', html)
         self.assertIn('name="size" value="regular"', html)
@@ -563,51 +494,45 @@ class ThermalRouteTest(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         text = _text(_pages(resp.data)[0])
-        self.assertIn("Regular · 1 ct", text)
+        self.assertIn("Regular, 1 ct", text)
         self.assertIn("Brown Butter Chocolate Chip Cookies", text)
         self.assertNotIn("Net Wt", text)
         self.assertNotIn("Mini", text)
 
     def test_mini_url_defaults_count_and_prints_weight(self):
         resp = self.client.get(
-            f"/admin/print/labels.pdf?batch={BATCH}&qty_macadamia=1&size=mini&net_wt=90",
+            f"/admin/print/labels.pdf?batch={BATCH}&qty_macadamia=1&size=mini",
             headers=APP,
         )
         self.assertEqual(resp.status_code, 200)
         text = _text(_pages(resp.data)[0])
         self.assertIn("Macadamia White Chocolate Mini Cookies", text)
-        self.assertIn("Mini · 8 ct · Net Wt. 90 g (3.17 oz)", text)
+        self.assertIn("Mini, 8 ct", text)
+        self.assertNotIn("Net Wt", text)
         self.assertIn("Tree nuts (Macadamia, Almonds)", text)
         self.assertIn(DISCLOSURE, text)
 
-    def test_inline_print_keeps_each_size_and_its_own_weight(self):
-        saved = dict(DEFAULT_NET_WEIGHTS_G)
-        try:
-            DEFAULT_NET_WEIGHTS_G.clear()
-            DEFAULT_NET_WEIGHTS_G[("macadamia-white-chocolate", "regular")] = 96
-            resp = self.client.get(
-                f"/admin/print/labels.pdf?batch={BATCH}&qty_macadamia=1&size=mini&count=8&inline=1",
-                headers=APP,
-            )
-            self.assertEqual(resp.status_code, 200)
-            disposition = resp.headers["Content-Disposition"]
-            self.assertIn("inline", disposition.lower())
-            self.assertNotIn("attachment", disposition.lower())
-            text = _text(_pages(resp.data)[0])
-            self.assertIn("Mini · 8 ct", text)
-            self.assertIn("Macadamia White Chocolate Mini Cookies", text)
-            self.assertNotIn("Net Wt", text)
-            self.assertNotIn("96", text)
-            weighed = self.client.get(
-                f"/admin/print/labels.pdf?batch={BATCH}&qty_macadamia=1&size=mini&inline=1&net_wt=48",
-                headers=APP,
-            )
-            weighed_text = _text(_pages(weighed.data)[0])
-            self.assertIn("Mini · 8 ct · Net Wt. 48 g (1.69 oz)", weighed_text)
-            self.assertNotIn("96", weighed_text)
-        finally:
-            DEFAULT_NET_WEIGHTS_G.clear()
-            DEFAULT_NET_WEIGHTS_G.update(saved)
+    def test_inline_print_keeps_each_size_without_weight(self):
+        resp = self.client.get(
+            f"/admin/print/labels.pdf?batch={BATCH}&qty_peanut_butter=1&size=mini&count=8&inline=1",
+            headers=APP,
+        )
+        self.assertEqual(resp.status_code, 200)
+        disposition = resp.headers["Content-Disposition"]
+        self.assertIn("inline", disposition.lower())
+        self.assertNotIn("attachment", disposition.lower())
+        text = _text(_pages(resp.data)[0])
+        self.assertIn("Mini, 8 ct", text)
+        self.assertIn("White Miso Peanut Butter Mini Cookies", text)
+        self.assertIn("Tree nuts (Almonds)", text)
+        self.assertNotIn("Net Wt", text)
+        regular = self.client.get(
+            f"/admin/print/labels.pdf?batch={BATCH}&qty_chocolate_chip=1&size=regular&inline=1",
+            headers=APP,
+        )
+        regular_text = _text(_pages(regular.data)[0])
+        self.assertIn("Regular, 1 ct", regular_text)
+        self.assertNotIn("Net Wt", regular_text)
 
     def test_nothing_to_print_redirects(self):
         resp = self.client.get(

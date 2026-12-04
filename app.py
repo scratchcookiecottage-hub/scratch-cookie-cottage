@@ -1209,7 +1209,6 @@ def admin_print_labels_pdf():
             order_slips=slips,
             size=request.values.get("size"),
             count=request.values.get("count"),
-            net_wt_g=request.values.get("net_wt"),
         )
     except ImportError:
         flash(

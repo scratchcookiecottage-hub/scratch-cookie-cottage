@@ -105,7 +105,7 @@ Batch week in admin is based on the **chosen pickup date’s weekend**, not the 
 1. Log in at `/admin`  
 2. Pick the batch week  
 3. **Cookie counts** — how many of each flavor to bake (singles + 6-pack mix)  
-4. **Print labels** — 4×2 thermal PDF. Choose **Cookie label (single)** or **Mini pack label (8 ct)**; each has its own optional weight. The same page prints 2 in round logo stickers.  
+4. **Print labels** — 4×2 thermal PDF. Choose **Cookie label (single)** (Regular, 1 ct) or **Mini pack label (8 ct)** (Mini, 8 ct). The same page prints 2 in round logo stickers. Labels do not show a net weight.  
 5. **Print order list** — names, Sat/Sun, items, paid vs collect (letter size)  
 6. **Print bake sheet** — totals for the oven (letter size)  
 
@@ -115,10 +115,10 @@ Batch week in admin is based on the **chosen pickup date’s weekend**, not the 
 
 Two choices, not a toggle:
 
-- **Cookie label (single)** — Regular · 1 ct, with its own optional net weight.
-- **Mini pack label (8 ct)** — Mini · 8 ct, with its own optional net weight.
+- **Cookie label (single)** — the count line is `Regular, 1 ct`.
+- **Mini pack label (8 ct)** — the count line is `Mini, 8 ct`. One flavor per pack.
 
-Leave a card’s weight blank to omit it. A saved default in `DEFAULT_NET_WEIGHTS_G` applies only to that size. Mini weight is never copied or divided from the regular cookie. **Preview** downloads the PDF. **Print** in the SCC Admin app sends that card’s PDF straight to the paired printer (`?inline=1` through `SCCPrinter`).
+Net weight is not printed. Each label shows Scratch Cookie Cottage, the flavor plus “Cookies” (minis add “Mini”), a Contains line that names the tree nuts, `DSHS ID #17384`, and the exact cottage-food disclosure. **Preview** downloads the PDF. **Print** in the SCC Admin app sends that card’s PDF straight to the paired printer (`?inline=1` through `SCCPrinter`).
 
 Run the printer’s label-gap calibration once when you load a roll.
 

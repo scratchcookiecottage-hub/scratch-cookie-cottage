@@ -7,7 +7,7 @@
 
   <h1>Print labels</h1>
   <p class="lead">{{ batch_label }} · {{ order_count }} paid order(s)</p>
-  <p>Counts start from this week’s bake sheet. Change a number if you need extra labels or fewer, then use <strong>Cookie label (single)</strong> or <strong>Mini pack label (8 ct)</strong>. Each has its own weight.</p>
+  <p>Counts start from this week’s bake sheet. Change a number if you need extra labels or fewer, then use <strong>Cookie label (single)</strong> or <strong>Mini pack label (8 ct)</strong>.</p>
   <p>The PDF is one label per page for the MUNBYN: <strong>a packing label for each paid order</strong>, then the cookie labels. A packing label shows the customer, order number, pickup or delivery, the date, and the items. Address, phone, and payment stay on the order list.</p>
 
   <div class="panel" style="text-align:left; max-width:560px;">
@@ -61,12 +61,7 @@
     <input type="hidden" name="size" value="regular">
     <input type="hidden" name="count" value="1">
     <h2 style="font-size:1.2rem; margin:0 0 6px;">Cookie label (single)</h2>
-    <p style="margin:0 0 12px;">Regular · 1 ct. Same 4×2 cottage-food label.</p>
-    <div class="field" style="margin-bottom:8px;">
-      <label for="regular-net-wt">Net Wt (g, optional)</label>
-      <input id="regular-net-wt" type="number" name="net_wt" value="" min="0" step="0.01" inputmode="decimal" placeholder="omit">
-    </div>
-    <p style="margin:0 0 12px; color:var(--muted);">Leave blank to omit the weight. A saved regular default applies only here.</p>
+    <p style="margin:0 0 12px;">Prints “Regular, 1 ct” on the 4×2 cottage-food label. No net weight.</p>
     <div class="btn-row" style="justify-content:flex-start;">
       <button class="btn" type="button" id="regular-print">Print</button>
       <button class="btn secondary" type="submit" id="regular-preview">Preview</button>
@@ -78,12 +73,7 @@
     <input type="hidden" name="size" value="mini">
     <input type="hidden" name="count" value="8">
     <h2 style="font-size:1.2rem; margin:0 0 6px;">Mini pack label (8 ct)</h2>
-    <p style="margin:0 0 12px;">Mini · 8 ct. Weight is never taken from the regular cookie.</p>
-    <div class="field" style="margin-bottom:8px;">
-      <label for="mini-net-wt">Net Wt (g, optional)</label>
-      <input id="mini-net-wt" type="number" name="net_wt" value="" min="0" step="0.01" inputmode="decimal" placeholder="omit">
-    </div>
-    <p style="margin:0 0 12px; color:var(--muted);">Leave blank to omit the weight. Only a saved mini default, or a number typed here, is printed.</p>
+    <p style="margin:0 0 12px;">Prints “Mini, 8 ct”. One flavor per pack. No net weight.</p>
     <div class="btn-row" style="justify-content:flex-start;">
       <button class="btn" type="button" id="mini-print">Print</button>
       <button class="btn secondary" type="submit" id="mini-preview">Preview</button>

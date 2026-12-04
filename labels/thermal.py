@@ -29,7 +29,6 @@ from .generate_labels import (
     BUSINESS_NAME,
     COOKIE_ID_TO_FLAVOR_ID,
     CROSS_CONTACT,
-    DEFAULT_NET_WEIGHTS_G,
     DISCLOSURE,
     FLAVOR_BY_ID,
     LOGO,
@@ -51,8 +50,6 @@ QR_MODULE_PX = 5
 COOKIE_SIDE = 16
 COOKIE_TOP = 6
 COOKIE_GAP = 5
-# International avoirdupois ounce, in grams.
-GRAMS_PER_OZ = 28.349523125
 MIN_PT = 6.0
 CONTAINS_MIN_PT = 7.0
 DISCLOSURE_MIN_PT = 7.0
@@ -287,76 +284,6 @@ def resolve_count(count, size) -> int:
     return min(value, 99)
 
 
-def parse_net_wt(raw) -> float | None:
-    """Positive grams, or None when the field is blank or not a number."""
-    if raw is None or isinstance(raw, bool):
-        return None
-    if isinstance(raw, (int, float)):
-        value = float(raw)
-    else:
-        text = str(raw).strip().lower().replace("grams", "").replace("g", "").strip()
-        if not text:
-            return None
-        try:
-            value = float(text)
-        except ValueError:
-            return None
-    if value <= 0:
-        return None
-    return value
-
-
-def _format_grams(grams: float) -> str:
-    rounded = round(float(grams), 2)
-    if abs(rounded - round(rounded)) < 1e-9:
-        return str(int(round(rounded)))
-    return f"{rounded:.2f}".rstrip("0").rstrip(".")
-
-
-def format_net_weight(grams: float) -> str:
-    """'Net Wt. X g (Y oz)' with ounces rounded to 2 decimals."""
-    grams_value = round(float(grams), 2)
-    ounces = round(grams_value / GRAMS_PER_OZ, 2)
-    return f"Net Wt. {_format_grams(grams_value)} g ({ounces:.2f} oz)"
-
-
-def default_net_weight_g(flavor_id: str, size: str) -> float | None:
-    """Grams saved for this flavor and this pack size only.
-
-    A mini label reads the mini entry and nothing else. It does not reuse
-    the regular entry and it is not derived from it.
-    """
-    size = normalize_size(size)
-    flavor_id = flavor_id or ""
-    keys = [(flavor_id, size)]
-    mapped = COOKIE_ID_TO_FLAVOR_ID.get(flavor_id)
-    if mapped:
-        keys.append((mapped, size))
-    for cookie_id, fid in COOKIE_ID_TO_FLAVOR_ID.items():
-        if fid == flavor_id:
-            keys.append((cookie_id, size))
-    for key in keys:
-        if key not in DEFAULT_NET_WEIGHTS_G:
-            continue
-        raw = DEFAULT_NET_WEIGHTS_G[key]
-        if raw is None:
-            continue
-        try:
-            value = float(raw)
-        except (TypeError, ValueError):
-            continue
-        if value > 0:
-            return value
-    return None
-
-
-def label_weight_g(flavor: dict, size: str, run_net_wt) -> float | None:
-    override = parse_net_wt(run_net_wt)
-    if override is not None:
-        return override
-    return default_net_weight_g((flavor or {}).get("id") or "", size)
-
-
 def product_name(flavor: dict, size: str | None = None) -> str:
     name = ((flavor or {}).get("name") or "").strip() or "Cookie"
     lower = name.lower()
@@ -370,12 +297,9 @@ def product_name(flavor: dict, size: str | None = None) -> str:
     return f"{name} Cookies"
 
 
-def pack_line(size: str, count: int, grams: float | None) -> str:
+def pack_line(size: str, count: int) -> str:
     label = "Mini" if normalize_size(size) == "mini" else "Regular"
-    text = f"{label} · {int(count)} ct"
-    if grams is not None and grams > 0:
-        text = f"{text} · {format_net_weight(grams)}"
-    return text
+    return f"{label}, {int(count)} ct"
 
 
 def contains_line(flavor: dict) -> str:
@@ -444,7 +368,7 @@ def _choose_lines(text: str, font: str, sizes: tuple[float, ...], width: float, 
     return chosen
 
 
-def cookie_label_plan(flavor: dict, *, size=None, count=None, net_wt_g=None) -> dict:
+def cookie_label_plan(flavor: dict, *, size=None, count=None) -> dict:
     """Positions for one cookie label. Ingredients are omitted when they do not fit.
 
     Raises ValueError if the name, Contains line, or disclosure cannot fit
@@ -453,12 +377,11 @@ def cookie_label_plan(flavor: dict, *, size=None, count=None, net_wt_g=None) -> 
     flavor = flavor or {}
     pack_size = normalize_size(size)
     pack_count = resolve_count(count, pack_size)
-    grams = label_weight_g(flavor, pack_size, net_wt_g)
     content_w = W_PX - 2 * COOKIE_SIDE
     factor = 1.08
 
     logo_rects, logo_w, logo_h = _thermal_logo(COOKIE_LOGO_PX)
-    brand = BUSINESS_NAME.upper()
+    brand = BUSINESS_NAME
     brand_avail = content_w - logo_w - 10
     brand_size = 13.0
     while brand_size > MIN_PT and _tw(brand, FONT_B, brand_size) > brand_avail + 0.5:
@@ -476,7 +399,7 @@ def cookie_label_plan(flavor: dict, *, size=None, count=None, net_wt_g=None) -> 
     else:
         title_lines, title_size = title_choice
 
-    count_text = pack_line(pack_size, pack_count, grams)
+    count_text = pack_line(pack_size, pack_count)
     count_choice = _choose_lines(count_text, FONT_B, (9, 8.5, 8, 7.5, 7, 6.5, 6), content_w, 1)
     if count_choice is None:
         _cookie_fit_error(flavor, "the pack line is wider than the label")
@@ -646,16 +569,15 @@ def cookie_label_plan(flavor: dict, *, size=None, count=None, net_wt_g=None) -> 
         "ingredients_included": ingredients_included,
         "size": pack_size,
         "count": pack_count,
-        "net_wt_g": grams,
         "title": title,
         "count_line": count_text,
         "contains": contains,
     }
 
 
-def draw_cookie_label(c: canvas.Canvas, flavor: dict, *, size=None, count=None, net_wt_g=None) -> dict:
+def draw_cookie_label(c: canvas.Canvas, flavor: dict, *, size=None, count=None) -> dict:
     """Draw one cookie label at the canvas origin. The page is 288×144 pt."""
-    plan = cookie_label_plan(flavor, size=size, count=count, net_wt_g=net_wt_g)
+    plan = cookie_label_plan(flavor, size=size, count=count)
     band = plan["band"]
     _rect(c, band["x"], band["y"], band["w"], band["h"])
     for rx, ry, rw, rh in plan["logo_rects"]:
@@ -887,14 +809,12 @@ def build_labels_pdf(
     order_slips=None,
     size=None,
     count=None,
-    net_wt_g=None,
 ) -> bytes:
     """Packing labels first (one page each), then cookie labels (one page each).
 
     Paid-order slips come first, then the cookie labels. Labels are not
-    interleaved per order. size/count/net_wt_g apply to cookie labels only.
-    With no size or count, cookie labels are Regular, 1 ct. A blank weight
-    uses DEFAULT_NET_WEIGHTS_G, which is empty until filled in.
+    interleaved per order. size and count apply to cookie labels only.
+    With no size or count, cookie labels read Regular, 1 ct.
     """
     extra_flavors = extra_flavors or {}
     order_slips = order_slips or []
@@ -918,7 +838,6 @@ def build_labels_pdf(
                 payload,
                 size=pack_size,
                 count=pack_count,
-                net_wt_g=net_wt_g,
             )
     pdf.save()
     return buf.getvalue()
