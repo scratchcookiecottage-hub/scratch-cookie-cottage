@@ -321,7 +321,11 @@ def format_net_weight(grams: float) -> str:
 
 
 def default_net_weight_g(flavor_id: str, size: str) -> float | None:
-    """Per-flavor default. A positive per-run weight overrides this."""
+    """Grams saved for this flavor and this pack size only.
+
+    A mini label reads the mini entry and nothing else. It does not reuse
+    the regular entry and it is not derived from it.
+    """
     size = normalize_size(size)
     flavor_id = flavor_id or ""
     keys = [(flavor_id, size)]

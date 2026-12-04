@@ -22,8 +22,10 @@ PRODUCER_LINE = f"DSHS ID #{DSHS_ID}"
 WEBSITE = "scratchcookiecottage.com"
 
 # Net weight in grams, keyed by (flavor id, "regular" or "mini").
-# Leave this empty to print no weight. A Net Wt value on the print page
-# overrides these for every cookie in that run. Cookie ids work too:
+# Leave an entry out to print no weight for that pack size. Mini is never
+# copied or scaled from the regular weight (no regular/8). A Net Wt typed
+# on the print page is for the size selected on that run and overrides
+# only that size. Cookie ids work too:
 # chocolate_chip, macadamia, salted_caramel, peanut_butter.
 #
 #   ("brown-butter-chocolate-chip", "regular"): ...
