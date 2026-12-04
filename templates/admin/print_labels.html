@@ -64,6 +64,30 @@
     From the phone, open the PDF in the MUNBYN app or Android print: paper 4×2, <strong>Actual size / 100%</strong>, no margins, no dithering.
     From a PC, use the MUNBYN driver with a 4×2 paper size, Actual size / 100%, no margins.
   </p>
+
+  <h2 id="stickers" style="margin-top:36px; scroll-margin-top:96px;">Print stickers</h2>
+  <form method="get" action="{{ url_for('admin_print_stickers_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
+    <p style="margin:0 0 14px;">Round logo stickers, one per page, for the 2 in MUNBYN circle roll.</p>
+    <div class="field" style="max-width:8rem;">
+      <label for="sticker-qty">Quantity</label>
+      <input
+        id="sticker-qty"
+        type="number"
+        name="qty"
+        value="10"
+        min="1"
+        max="200"
+        step="1"
+        inputmode="numeric"
+      >
+    </div>
+    <div class="btn-row" style="justify-content:flex-start; margin-top:4px;">
+      <button class="btn" type="submit">Print stickers</button>
+    </div>
+    <p style="margin:16px 0 0; color:var(--muted);">
+      Load the 2 in round roll, paper 2×2 in (50×50 mm), actual size, no dithering, and run label calibration after switching rolls.
+    </p>
+  </form>
 {% endblock %}
 {% block scripts %}
 <script>

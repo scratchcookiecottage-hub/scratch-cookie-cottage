@@ -105,7 +105,7 @@ Batch week in admin is based on the **chosen pickup date’s weekend**, not the 
 1. Log in at `/admin`  
 2. Pick the batch week  
 3. **Cookie counts** — how many of each flavor to bake (singles + 6-pack mix)  
-4. **Print labels** — 4×2 thermal PDF (packing labels, then cookie labels)  
+4. **Print labels** — 4×2 thermal PDF (packing labels, then cookie labels). The same page prints 2 in round logo stickers.  
 5. **Print order list** — names, Sat/Sun, items, paid vs collect (letter size)  
 6. **Print bake sheet** — totals for the oven (letter size)  
 
@@ -123,7 +123,11 @@ Open the PDF in the MUNBYN app, or use Android’s print sheet. Paper size 4×2 
 
 Install the MUNBYN driver for that model. Set the paper to 4.00 × 2.00 in, media “label with gaps”. In Chrome, Edge, or Acrobat: scale **Actual size / 100%**, margins none, paper = that 4×2 size. Don’t use Fit.
 
-Print one page first. If the disclosure box is clipped, check the paper size and that scaling is 100%. If the ingredient text looks light, raise the darkness one notch. Direct-thermal labels fade in heat and sunlight.  
+Print one page first. If the disclosure box is clipped, check the paper size and that scaling is 100%. If the ingredient text looks light, raise the darkness one notch. Direct-thermal labels fade in heat and sunlight.
+
+## Printing logo stickers (MUNBYN 2 in circle)
+
+**Print stickers**, on the Print labels page, downloads `logo-stickers-2in.pdf`. Each page is 2×2 in with the logo centered, one sticker per page. Load the 2 in round roll, set the paper to 2×2 in (50×50 mm), scale **Actual size / 100%**, turn dithering off, and run label calibration after switching rolls.
 
 ## Deploy
 
@@ -151,7 +155,7 @@ app.py              # Routes: storefront, order, Stripe, admin
 config.py           # Catalog, prices, env
 db.py               # SQLite orders
 order_window.py     # Mon–Wed open / cutoff
-labels/             # 4×2 thermal label PDF (cookie + packing)
+labels/             # 4×2 thermal labels and 2×2 logo stickers
 templates/          # Pages
 static/             # CSS & JS
 data/orders.db      # Created automatically
