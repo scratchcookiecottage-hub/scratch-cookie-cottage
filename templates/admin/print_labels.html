@@ -5,10 +5,10 @@
     <a class="btn secondary" href="{{ url_for('admin_dashboard', batch=selected_batch) }}">Back</a>
   </div>
 
-  <h1>Print cottage-food labels</h1>
+  <h1>Print labels</h1>
   <p class="lead">{{ batch_label }} · {{ order_count }} paid order(s)</p>
-  <p>Counts start from this week’s bake sheet. Change a number if you need extras or fewer, then download the Avery PDF (10 labels per Letter sheet).</p>
-  <p>The PDF also includes <strong>one packing label per paid order</strong> (customer name + what they ordered), printed first, then the cookie labels.</p>
+  <p>Counts start from this week’s bake sheet. Change a number if you need extra cookies or fewer, then download the 4×2 thermal PDF.</p>
+  <p>The PDF is one label per page for the MUNBYN: <strong>a packing label for each paid order</strong>, then the cookie labels. A packing label shows the customer, order number, pickup or delivery, the date, and the items. Address, phone, and payment stay on the order list.</p>
 
   <form method="get" action="{{ url_for('admin_print_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
     <input type="hidden" name="batch" value="{{ selected_batch }}">
@@ -18,7 +18,7 @@
         <tr>
           <th>Flavor</th>
           <th>Ordered</th>
-          <th>Labels to print</th>
+          <th>Cookie labels</th>
         </tr>
       </thead>
       <tbody>
@@ -47,31 +47,29 @@
     <p style="margin:16px 0 8px;">
       <strong>Cookie labels:</strong> <span id="cookie-labels">{{ cookie_labels }}</span>
       &nbsp;·&nbsp;
-      <strong>Order tickets:</strong> {{ order_label_count }}
+      <strong>Packing labels:</strong> {{ order_label_count }}
       &nbsp;·&nbsp;
-      <strong>Total:</strong> <span id="label-total">{{ total_labels }}</span>
-      &nbsp;·&nbsp;
-      <strong>Sheets:</strong> <span id="label-sheets">{{ sheets }}</span>
-      <span style="color:var(--muted);"> (Avery 2″ × 4″, 10-up)</span>
+      <strong>Pages:</strong> <span id="label-pages">{{ total_labels }}</span>
+      <span style="color:var(--muted);"> (4×2 in, one label per page)</span>
     </p>
 
     <div class="btn-row" style="justify-content:flex-start; margin-top:16px;">
-      <button class="btn" type="submit">Download Avery PDF</button>
+      <button class="btn" type="submit">Download 4×2 PDF</button>
       <button class="btn secondary" type="button" id="reset-ordered">Reset to ordered</button>
     </div>
   </form>
 
   <p style="margin-top:20px; color:var(--muted); max-width:560px;">
-    Print the PDF at <strong>Actual size / 100%</strong>. Do not use Fit or Shrink to printable area.
-    The last sheet may be only partly filled.
+    MUNBYN 4×2 in roll. Run label-gap calibration once.
+    From the phone, open the PDF in the MUNBYN app or Android print: paper 4×2, <strong>Actual size / 100%</strong>, no margins, no dithering.
+    From a PC, use the MUNBYN driver with a 4×2 paper size, Actual size / 100%, no margins.
   </p>
 {% endblock %}
 {% block scripts %}
 <script>
 (function () {
   var inputs = document.querySelectorAll(".label-qty");
-  var totalEl = document.getElementById("label-total");
-  var sheetsEl = document.getElementById("label-sheets");
+  var pagesEl = document.getElementById("label-pages");
   var extra = {{ order_label_count|int }};
   var cookieEl = document.getElementById("cookie-labels");
   var ordered = {};
@@ -87,13 +85,17 @@
       if (n > 500) n = 500;
       cookies += n;
     });
-    var total = cookies + extra;
     if (cookieEl) cookieEl.textContent = cookies;
-    totalEl.textContent = total;
-    sheetsEl.textContent = total === 0 ? 0 : Math.ceil(total / 10);
+    pagesEl.textContent = cookies + extra;
   }
 
-  inputs.forEach(function (el) { el.addEventListener("input", refresh); });
+  inputs.forEach(function (el) {
+    el.addEventListener("input", refresh);
+    el.addEventListener("change", refresh);
+    el.addEventListener("keyup", refresh);
+    // Spinner clicks update the value, but some WebViews only emit change on blur.
+    el.addEventListener("click", function () { window.setTimeout(refresh, 0); });
+  });
   var reset = document.getElementById("reset-ordered");
   if (reset) {
     reset.addEventListener("click", function () {

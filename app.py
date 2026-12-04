@@ -1195,7 +1195,8 @@ def admin_print_labels_pdf():
         return redirect(url_for("admin_print_labels", batch=selected))
     qty_map = {row["id"]: row["qty"] for row in rows}
     try:
-        from labels.generate_labels import build_labels_pdf
+        # 4×2 thermal pages only. A stray `format` query param is ignored.
+        from labels.thermal import build_labels_pdf
 
         extra = {}
         seasonal_flavor = seasonal_label_flavor()
@@ -1217,7 +1218,7 @@ def admin_print_labels_pdf():
     except ValueError as exc:
         flash(str(exc), "error")
         return redirect(url_for("admin_print_labels", batch=selected))
-    filename = f"SCC-labels-{selected}-{cookie_total + len(slips)}.pdf"
+    filename = "labels-4x2.pdf"
     return send_file(
         BytesIO(pdf),
         mimetype="application/pdf",
