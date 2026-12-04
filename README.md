@@ -105,8 +105,25 @@ Batch week in admin is based on the **chosen pickup date’s weekend**, not the 
 1. Log in at `/admin`  
 2. Pick the batch week  
 3. **Cookie counts** — how many of each flavor to bake (singles + 6-pack mix)  
-4. **Print order list** — names, Sat/Sun, items, paid vs collect  
-5. **Print bake sheet** — totals for the oven  
+4. **Print labels** — 4×2 thermal PDF (packing labels, then cookie labels)  
+5. **Print order list** — names, Sat/Sun, items, paid vs collect (letter size)  
+6. **Print bake sheet** — totals for the oven (letter size)  
+
+## Printing labels (MUNBYN 4×2 thermal)
+
+**Print labels** downloads one PDF, `labels-4x2.pdf`. Every page is 4 in wide × 2 in tall, one label per page. Packing labels for paid orders come first (customer, order number, pickup or delivery, date, items). Cottage-food cookie labels follow. The order list and the bake sheet stay letter-size.
+
+Run the printer’s label-gap calibration once when you load a roll.
+
+### From the phone
+
+Open the PDF in the MUNBYN app, or use Android’s print sheet. Paper size 4×2 in. Scale **Actual size / 100%**. No margins. No dithering or photo mode.
+
+### From a PC
+
+Install the MUNBYN driver for that model. Set the paper to 4.00 × 2.00 in, media “label with gaps”. In Chrome, Edge, or Acrobat: scale **Actual size / 100%**, margins none, paper = that 4×2 size. Don’t use Fit.
+
+Print one page first. If the disclosure box is clipped, check the paper size and that scaling is 100%. If the ingredient text looks light, raise the darkness one notch. Direct-thermal labels fade in heat and sunlight.  
 
 ## Deploy
 
@@ -120,6 +137,13 @@ Your site is currently on **Google Sites**, which cannot run this Flask app. Opt
 - Run this app on a free/cheap host and either replace Google Sites or link **Order Cookies** from Google Sites to your app URL  
 - Or put the domain’s DNS on the host that runs Flask  
 
+## Tests
+
+```powershell
+pip install -r requirements-dev.txt
+python -m unittest discover -s tests
+```
+
 ## Project layout
 
 ```
@@ -127,6 +151,7 @@ app.py              # Routes: storefront, order, Stripe, admin
 config.py           # Catalog, prices, env
 db.py               # SQLite orders
 order_window.py     # Mon–Wed open / cutoff
+labels/             # 4×2 thermal label PDF (cookie + packing)
 templates/          # Pages
 static/             # CSS & JS
 data/orders.db      # Created automatically
