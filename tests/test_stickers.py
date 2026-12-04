@@ -223,6 +223,32 @@ class StickerRouteTest(unittest.TestCase):
         self.assertAlmostEqual(float(box.width), 288, places=2)
         self.assertAlmostEqual(float(box.height), 144, places=2)
 
+    def test_inline_sticker_pdf_is_still_2x2(self):
+        resp = self.client.get(
+            "/admin/print/stickers.pdf?qty=4&inline=1",
+            headers=APP,
+        )
+        self.assertEqual(resp.status_code, 200)
+        disposition = resp.headers["Content-Disposition"]
+        self.assertIn("inline", disposition.lower())
+        self.assertNotIn("attachment", disposition.lower())
+        self.assertIn("logo-stickers-2in.pdf", disposition)
+        pages = _pages(resp.data)
+        self.assertEqual(len(pages), 4)
+        for page in pages:
+            _assert_sticker_page(self, page)
+
+    def test_sticker_section_offers_direct_print(self):
+        html = self.client.get(
+            f"/admin/print/labels?batch={BATCH}",
+            headers=APP,
+        ).get_data(as_text=True)
+        self.assertIn('id="sticker-print" hidden', html)
+        self.assertIn("Print stickers", html)
+        self.assertIn('action="/admin/print/stickers.pdf"', html)
+        self.assertIn("testHeightMm: 50.8", html)
+        self.assertIn('inline: "1"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

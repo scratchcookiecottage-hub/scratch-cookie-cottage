@@ -30,8 +30,15 @@ import com.scratchcookiecottage.admin.databinding.ActivityMainBinding
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private lateinit var printerBridge: PrinterBridge
     private val notifyPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val bluetoothConnectPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (::printerBridge.isInitialized) {
+                printerBridge.onConnectPermissionResult(granted)
+            }
+        }
     private val fileChooser =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val callback = filePathCallback
@@ -168,6 +175,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 binding.progress.visibility = View.GONE
+                if (::printerBridge.isInitialized && !url.isNullOrBlank()) {
+                    printerBridge.pageUrl = url
+                }
             }
 
             override fun onReceivedError(
@@ -184,6 +194,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        printerBridge = PrinterBridge(
+            activity = this,
+            webView = web,
+            requestConnectPermission = { requestBluetoothConnect() },
+        )
+        web.addJavascriptInterface(printerBridge, "SCCPrinter")
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -203,6 +220,14 @@ class MainActivity : AppCompatActivity() {
         } else {
             loadAdmin()
         }
+    }
+
+    override fun onDestroy() {
+        if (::printerBridge.isInitialized) {
+            binding.webView.removeJavascriptInterface("SCCPrinter")
+            printerBridge.shutdown()
+        }
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -241,6 +266,18 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             else -> super.onOptionsItemSelected(item)
+        }
+    }
+
+    private fun requestBluetoothConnect() {
+        if (Build.VERSION.SDK_INT < 31) {
+            printerBridge.onConnectPermissionResult(true)
+            return
+        }
+        try {
+            bluetoothConnectPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        } catch (_: Exception) {
+            printerBridge.onConnectPermissionResult(false)
         }
     }
 

@@ -1222,7 +1222,7 @@ def admin_print_labels_pdf():
     return send_file(
         BytesIO(pdf),
         mimetype="application/pdf",
-        as_attachment=True,
+        as_attachment=not _pdf_inline(),
         download_name=filename,
     )
 
@@ -1248,9 +1248,14 @@ def admin_print_stickers_pdf():
     return send_file(
         BytesIO(pdf),
         mimetype="application/pdf",
-        as_attachment=True,
+        as_attachment=not _pdf_inline(),
         download_name="logo-stickers-2in.pdf",
     )
+
+
+def _pdf_inline() -> bool:
+    """The admin app fetches the same PDF with ?inline=1 so the WebView does not download it."""
+    return (request.args.get("inline") or "").strip().lower() in {"1", "true", "yes"}
 
 
 MAJOR_ALLERGENS = (

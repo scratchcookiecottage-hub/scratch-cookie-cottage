@@ -10,7 +10,7 @@
   <p>Counts start from this week’s bake sheet. Change a number if you need extra cookies or fewer, then download the 4×2 thermal PDF.</p>
   <p>The PDF is one label per page for the MUNBYN: <strong>a packing label for each paid order</strong>, then the cookie labels. A packing label shows the customer, order number, pickup or delivery, the date, and the items. Address, phone, and payment stay on the order list.</p>
 
-  <form method="get" action="{{ url_for('admin_print_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
+  <form id="label-print-form" method="get" action="{{ url_for('admin_print_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
     <input type="hidden" name="batch" value="{{ selected_batch }}">
 
     <table class="admin-table" style="margin:0;">
@@ -54,7 +54,8 @@
     </p>
 
     <div class="btn-row" style="justify-content:flex-start; margin-top:16px;">
-      <button class="btn" type="submit">Download 4×2 PDF</button>
+      <button class="btn" type="button" id="direct-print" hidden>Print</button>
+      <button class="btn" type="submit" id="download-pdf">Download 4×2 PDF</button>
       <button class="btn secondary" type="button" id="reset-ordered">Reset to ordered</button>
     </div>
   </form>
@@ -66,7 +67,7 @@
   </p>
 
   <h2 id="stickers" style="margin-top:36px; scroll-margin-top:96px;">Print stickers</h2>
-  <form method="get" action="{{ url_for('admin_print_stickers_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
+  <form id="sticker-form" method="get" action="{{ url_for('admin_print_stickers_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
     <p style="margin:0 0 14px;">Round logo stickers, one per page, for the 2 in MUNBYN circle roll.</p>
     <div class="field" style="max-width:8rem;">
       <label for="sticker-qty">Quantity</label>
@@ -82,14 +83,22 @@
       >
     </div>
     <div class="btn-row" style="justify-content:flex-start; margin-top:4px;">
-      <button class="btn" type="submit">Print stickers</button>
+      <button class="btn" type="button" id="sticker-print" hidden>Print</button>
+      <button class="btn" type="submit" id="sticker-download">Print stickers</button>
     </div>
+    <p id="printer-bar" hidden style="margin:14px 0 0;">
+      Printer: <strong id="printer-name">not selected</strong>
+      · <button type="button" id="printer-change" style="background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;">Change</button>
+      · <button type="button" id="printer-test" style="background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;">Test print</button>
+    </p>
+    <p id="print-status" hidden role="status" aria-live="polite" style="margin:8px 0 0;"></p>
     <p style="margin:16px 0 0; color:var(--muted);">
       Load the 2 in round roll, paper 2×2 in (50×50 mm), actual size, no dithering, and run label calibration after switching rolls.
     </p>
   </form>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/admin-print.js') }}"></script>
 <script>
 (function () {
   var inputs = document.querySelectorAll(".label-qty");
@@ -131,6 +140,40 @@
     });
   }
   refresh();
+
+  if (window.SCCDirectPrint) {
+    function pdfUrl(form, extra) {
+      var params = new URLSearchParams(new FormData(form));
+      Object.keys(extra || {}).forEach(function (key) {
+        params.set(key, extra[key]);
+      });
+      var action = form.getAttribute("action") || form.action;
+      var pdf = new URL(action, window.location.href);
+      pdf.search = params.toString();
+      return pdf.toString();
+    }
+    SCCDirectPrint.bind({
+      printButton: document.getElementById("direct-print"),
+      downloadButton: document.getElementById("download-pdf"),
+      statusEl: document.getElementById("print-status"),
+      printerBar: document.getElementById("printer-bar"),
+      printerNameEl: document.getElementById("printer-name"),
+      changeButton: document.getElementById("printer-change"),
+      testButton: document.getElementById("printer-test"),
+      testWidthMm: 50.8,
+      testHeightMm: 50.8,
+      url: function () {
+        return pdfUrl(document.getElementById("label-print-form"), { inline: "1" });
+      },
+      extraPrints: [{
+        button: document.getElementById("sticker-print"),
+        downloadButton: document.getElementById("sticker-download"),
+        url: function () {
+          return pdfUrl(document.getElementById("sticker-form"), { inline: "1" });
+        },
+      }],
+    });
+  }
 })();
 </script>
 {% endblock %}
