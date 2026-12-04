@@ -63,7 +63,11 @@ from order_window import (
     cutoff_display,
     format_pickup_date,
     is_pickup_date_available,
+    is_market_sunday,
     list_pickup_slots,
+    market_active,
+    market_dates_label,
+    market_sunday_dates,
     now_local,
     same_week_status,
     window_status,
@@ -97,10 +101,30 @@ app.jinja_env.globals["stripe_enabled"] = Config.stripe_enabled
 app.jinja_env.globals["printify_shop_url"] = Config.PRINTIFY_SHOP_URL
 
 
+def _is_market_iso(iso) -> bool:
+    """Is this ISO date string one of the market Sundays (market pickup only)?"""
+    try:
+        return is_market_sunday(date.fromisoformat(iso or ""))
+    except ValueError:
+        return False
+
+
 @app.context_processor
 def inject_globals():
     _, msg = window_status()
     sw = same_week_status()
+    market_dates = market_dates_label()
+    sundays_on = Config.SUNDAY_PICKUP_ENABLED
+    if not sundays_on:
+        fulfillment_phrase = "Saturday cottage pickup or Saturday local delivery"
+    elif market_dates:
+        fulfillment_phrase = (
+            "Saturday or Sunday cottage pickup or local delivery, plus market pickup "
+            f"at the {Config.SUNDAY_MARKET['name']} on {market_dates} "
+            "(10am-2pm; those Sundays are market pickup only)"
+        )
+    else:
+        fulfillment_phrase = "Saturday or Sunday cottage pickup or local delivery"
     og_image = Config.PUBLIC_BASE_URL + "/static/images/chocolate_chip.jpg"
     logo_url = Config.PUBLIC_BASE_URL + "/static/images/logo.png"
     return {
@@ -120,7 +144,20 @@ def inject_globals():
         "contact_email": Config.CONTACT_EMAIL,
         "instagram_handle": Config.INSTAGRAM_HANDLE,
         "instagram_url": Config.instagram_url(),
-        "pickup_note": Config.PICKUP_NOTE,
+        "facebook_url": Config.facebook_url(),
+        "pickup_note": Config.pickup_note(market_dates),
+        "sunday_market": Config.SUNDAY_MARKET,
+        "sunday_pickup_enabled": Config.SUNDAY_PICKUP_ENABLED,
+        # sunday_pickup_enabled: Sundays are offered (False = Nov 14 pause).
+        # market_dates_active: Sunday pickup is on AND a Config.MARKET_SUNDAY_DATES
+        # date is still ahead (those Sundays are market pickup only).
+        "market_active": market_active(),
+        "market_dates_active": bool(market_dates),
+        "market_dates": market_dates,
+        "market_dates_amp": market_dates_label(joiner="&"),
+        "market_hours": "10am-2pm",
+        "fulfillment_phrase": fulfillment_phrase,
+        "is_market_date": lambda iso: _is_market_iso(iso),
         "dshs_id": Config.DSHS_ID,
         "cottage_food_disclosure": Config.COTTAGE_FOOD_DISCLOSURE,
         "public_base_url": Config.PUBLIC_BASE_URL,
@@ -141,6 +178,7 @@ def inject_globals():
                 "addressCountry": "US",
             },
             "areaServed": {"@type": "City", "name": "Austin"},
+            "sameAs": [u for u in (Config.instagram_url(), Config.facebook_url()) if u],
         },
     }
 
@@ -375,7 +413,7 @@ def story():
     return render_template(
         "story.html",
         headline=Config.STORY_HEADLINE,
-        paragraphs=Config.STORY_PARAGRAPHS,
+        paragraphs=Config.story_paragraphs(market_dates_label()),
         photos=photos,
     )
 
@@ -422,7 +460,11 @@ def sitemap():
         "/merch",
         "/markets",
         "/wholesale",
+        "/links",
     ]
+    if not market_active():
+        # No upcoming market Sundays; keep /markets out of the sitemap.
+        urls = [u for u in urls if u != "/markets"]
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
@@ -452,9 +494,18 @@ def robots():
     return Response(body, mimetype="text/plain")
 
 
+@app.route("/links")
+def links():
+    return render_template("links.html")
+
+
 @app.route("/markets")
 def markets():
-    return render_template("markets.html", markets=Config.active_markets())
+    return render_template(
+        "markets.html",
+        markets=Config.market_cards(market_dates_label()),
+        markets_paused=not market_active(),
+    )
 
 
 @app.route("/merch")
@@ -554,7 +605,9 @@ def order():
         errors.append("Email is required.")
     if not phone:
         errors.append("Phone is required.")
-    if fulfillment not in ("pickup", "delivery"):
+    # "market" = market pickup at the Triangle Farmers Market. It is the only
+    # option on market Sundays and is stored as a normal pickup (see below).
+    if fulfillment not in ("pickup", "delivery", "market"):
         errors.append("Choose pickup or delivery.")
     if fulfillment == "delivery" and not address:
         errors.append("Delivery address is required for delivery orders.")
@@ -575,7 +628,10 @@ def order():
     pickup_date_iso = ""
     batch = ""
     if not pickup_date_raw:
-        errors.append("Please select a Friday or Saturday pickup date on the calendar.")
+        if Config.SUNDAY_PICKUP_ENABLED:
+            errors.append("Please select a Saturday or Sunday pickup date on the calendar.")
+        else:
+            errors.append("Please select a Saturday pickup date on the calendar.")
     else:
         try:
             pickup_d = date.fromisoformat(pickup_date_raw)
@@ -583,13 +639,54 @@ def order():
             errors.append("Invalid pickup date.")
             pickup_d = None
         if pickup_d is not None:
-            ok, reason = is_pickup_date_available(pickup_d)
-            if not ok:
-                errors.append(reason or "That pickup date is not available.")
+            market_day = is_market_sunday(pickup_d)
+            if pickup_d.weekday() == 4:
+                errors.append(
+                    "Friday pickup and delivery are no longer available. "
+                    + (
+                        "Please choose a Saturday or Sunday."
+                        if Config.SUNDAY_PICKUP_ENABLED
+                        else "Please choose a Saturday."
+                    )
+                )
             else:
-                pickup_date_iso = pickup_d.isoformat()
-                pickup_day = "friday" if pickup_d.weekday() == 4 else "saturday"
-                batch = batch_week_from_pickup_date(pickup_d)
+                ok, reason = is_pickup_date_available(pickup_d)
+                if not ok:
+                    errors.append(reason or "That pickup date is not available.")
+                market = Config.SUNDAY_MARKET
+                if market_day and ok and fulfillment == "delivery":
+                    errors.append(
+                        f"{pickup_d.strftime('%B')} {pickup_d.day} is market pickup only at the "
+                        f"{market['name']} ({market['place']}, {market['address']}, "
+                        "10am-2pm). Delivery is not available on market days."
+                    )
+                elif market_day and ok and fulfillment == "pickup":
+                    errors.append(
+                        f"{pickup_d.strftime('%B')} {pickup_d.day} is market pickup only at the "
+                        f"{market['name']} ({market['place']}, {market['address']}, "
+                        "10am-2pm). Cottage pickup is not available on market days; "
+                        "choose Market pickup."
+                    )
+                elif fulfillment == "market" and not market_day:
+                    errors.append(
+                        "Market pickup is only available on market days"
+                        + (f" ({market_dates_label()})" if market_active() else "")
+                        + ". Choose cottage pickup or delivery for this date."
+                    )
+                market_ok = (
+                    ok
+                    and fulfillment == "market"
+                    and market_day
+                )
+                regular_ok = (
+                    ok
+                    and fulfillment in ("pickup", "delivery")
+                    and not market_day
+                )
+                if (market_ok or regular_ok) and pickup_d.weekday() in (5, 6):
+                    pickup_date_iso = pickup_d.isoformat()
+                    pickup_day = "saturday" if pickup_d.weekday() == 5 else "sunday"
+                    batch = batch_week_from_pickup_date(pickup_d)
 
     lines, subtotal, line_errors = build_line_items(singles, pack, minis)
     errors.extend(line_errors)
@@ -609,6 +706,14 @@ def order():
     if not ok:
         flash(reason or "That pickup date is no longer available.", "error")
         return redirect(url_for("order"))
+
+    if fulfillment == "market":
+        # Stored as a normal pickup (admin, labels and emails stay unchanged);
+        # the order note tells the kitchen it is a market handoff.
+        fulfillment = "pickup"
+        market = Config.SUNDAY_MARKET
+        market_note = f"MARKET PICKUP: {market['name']}, 10am-2pm"
+        notes = f"{market_note}. {notes}".strip() if notes else market_note
 
     delivery_fee = Config.DELIVERY_FEE_CENTS if fulfillment == "delivery" else 0
     total = subtotal + delivery_fee
@@ -850,6 +955,7 @@ def admin_dashboard():
 
     fri = sum(1 for o in orders if (o.get("pickup_day") or "") == "friday")
     sat = sum(1 for o in orders if (o.get("pickup_day") or "") == "saturday")
+    sun = sum(1 for o in orders if (o.get("pickup_day") or "") == "sunday")
 
     return render_template(
         "admin/dashboard.html",
@@ -865,6 +971,7 @@ def admin_dashboard():
         pickup_dates=pickup_dates,
         pickup_friday_orders=fri,
         pickup_saturday_orders=sat,
+        pickup_sunday_orders=sun,
         push_phone_count=len(list_push_tokens()),
         firebase_ready=bool(Config.FIREBASE_CREDENTIALS),
         seasonal=get_seasonal(),
@@ -1476,8 +1583,8 @@ def order_pickup_display_filter(order: dict) -> str:
     batch = (order or {}).get("batch_week") or ""
     if day and batch:
         dates = batch_pickup_dates(batch)
-        key = "friday" if day == "friday" else "saturday"
-        return dates.get(key, day.capitalize())
+        if day in ("friday", "saturday", "sunday"):
+            return dates.get(day, day.capitalize())
     return day.capitalize() if day else "—"
 
 

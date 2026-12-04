@@ -1,13 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Order Cookies — {{ business_name }}{% endblock %}
 {% block meta %}
-  <meta name="description" content="Build a 6-pack, add individual cookies, or choose a single-flavor minis {{ minis_per_pack }}-pack. Order anytime for Friday or Saturday pickup. Weekly cutoff {{ cutoff_display() }} CST.">
+  <meta name="description" content="Build a 6-pack, add individual cookies, or choose a single-flavor minis {{ minis_per_pack }}-pack. Order anytime for {{ fulfillment_phrase }}. Weekly cutoff {{ cutoff_display() }} CST.">
 {% endblock %}
 {% block content %}
   <h1>Place Your Order</h1>
   <p class="lead">
-    Order anytime for Friday or Saturday pickup at our cottage.
-    We’ll email you the address after you order.
+    Order anytime for {{ fulfillment_phrase }}.
+    {% if sunday_pickup_enabled %}
+    We’ll email the cottage address after a cottage pickup order.
+    {% else %}
+    We’ll email the cottage address after a Saturday order.
+    {% endif %}
   </p>
 
   <div class="banner {{ 'open' if same_week.same_week_open else 'closed' }}">
@@ -28,6 +32,7 @@
     data-allowed-zips='{{ delivery_zips.keys() | list | tojson }}'
     data-pickup-slots='{{ pickup_slots_json | tojson }}'
     data-selected-pickup="{{ form.get('pickup_date', '') if form else '' }}"
+    data-sunday-pickup="{{ '1' if sunday_pickup_enabled else '0' }}"
   >
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <!-- Build your own 6-pack -->
@@ -178,12 +183,28 @@
 
     <div class="form-section">
       <h3>Pickup date</h3>
+      {% if sunday_pickup_enabled %}
       <p class="section-note">
-        Select a <strong>Friday</strong> or <strong>Saturday</strong>.
+        Select a <strong>Saturday</strong> or <strong>Sunday</strong>.
         Same-week dates lock after <strong>{{ cutoff_display() }} CST</strong> —
         those cells appear greyed out.
-        {% if pickup_note %} {{ pickup_note }}{% endif %}
+        Saturdays and Sundays are cottage pickup or local delivery.
+        {% if market_dates_active %}
+        On {{ market_dates }} we are at the {{ sunday_market.name }},
+        {{ sunday_market.place }}, {{ sunday_market.address }}, {{ market_hours }}:
+        those Sundays are market pickup only (no cottage pickup, no delivery).
+        {% endif %}
+        We’ll email the cottage address after a cottage pickup order.
       </p>
+      {% else %}
+      <p class="section-note">
+        Select a <strong>Saturday</strong>.
+        Same-week dates lock after <strong>{{ cutoff_display() }} CST</strong> —
+        those cells appear greyed out.
+        Saturday is cottage pickup or local delivery.
+        We’ll email the cottage address after a Saturday order.
+      </p>
+      {% endif %}
 
       <input type="hidden" name="pickup_date" id="pickup_date" value="{{ form.get('pickup_date', '') if form else '' }}">
 
@@ -214,19 +235,41 @@
       <div class="radio-row">
         <label>
           <input type="radio" name="fulfillment" value="pickup"
-            {% if not form or form.get('fulfillment', 'pickup') == 'pickup' %}checked{% endif %}>
+            {% if not form or form.get('fulfillment', 'pickup') not in ('delivery', 'market') %}checked{% endif %}>
           Pickup
         </label>
         <label>
-          <input type="radio" name="fulfillment" value="delivery"
+          <input type="radio" name="fulfillment" value="delivery" id="fulfillment-delivery"
             {% if form and form.get('fulfillment') == 'delivery' %}checked{% endif %}>
           Local delivery
           {% if delivery_fee %}(+{{ delivery_fee | money }}){% endif %}
         </label>
+        {% if market_dates_active %}
+        {# Shown by order.js only while a market Sunday is selected. #}
+        <label id="fulfillment-market-label" hidden>
+          <input type="radio" name="fulfillment" value="market" id="fulfillment-market" disabled
+            {% if form and form.get('fulfillment') == 'market' %}checked{% endif %}>
+          Market pickup ({{ sunday_market.name }}, {{ market_hours }})
+        </label>
+        {% endif %}
       </div>
+      {% if market_dates_active %}
+      <p id="sunday-market-note" class="section-note sunday-market-note" hidden>
+        This Sunday is market pickup only at the {{ sunday_market.name }},
+        {{ sunday_market.place }}, {{ sunday_market.address }},
+        {{ market_hours }}.
+        Cottage pickup and delivery are not available on market days.
+      </p>
+      {% endif %}
       <p class="section-note">
-        Delivery is available for cookie totals of {{ delivery_min | money }} or more,
+        {% if sunday_pickup_enabled %}
+        Saturday and Sunday delivery is available for cookie totals of {{ delivery_min | money }} or more,
         to ZIP codes in our service area.
+        {% if market_dates_active %}Market Sundays are pickup only.{% endif %}
+        {% else %}
+        Saturday delivery is available for cookie totals of {{ delivery_min | money }} or more,
+        to ZIP codes in our service area.
+        {% endif %}
       </p>
       <p id="delivery-min-feedback" class="pack-hint" style="margin-top:4px;"></p>
       <div id="delivery-fields">

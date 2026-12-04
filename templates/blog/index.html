@@ -34,7 +34,11 @@
   </ul>
   {% else %}
   <div class="panel">
-    <p>Kitchen notes will show up here. Order cookies anytime for Friday or Saturday pickup.</p>
+    {% if sunday_pickup_enabled %}
+    <p>Kitchen notes will show up here. Order cookies anytime for {{ fulfillment_phrase }}.</p>
+    {% else %}
+    <p>Kitchen notes will show up here. Order cookies anytime for Saturday cottage pickup or Saturday local delivery.</p>
+    {% endif %}
     <div class="btn-row">
       <a class="btn" href="{{ url_for('order') }}">Order Cookies</a>
     </div>
