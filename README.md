@@ -117,7 +117,9 @@ Run the printer’s label-gap calibration once when you load a roll.
 
 ### From the phone
 
-Open the PDF in the MUNBYN app, or use Android’s print sheet. Paper size 4×2 in. Scale **Actual size / 100%**. No margins. No dithering or photo mode.
+In the SCC Admin app, **Print** on this page sends `labels-4x2.pdf` straight to the paired printer, and **Print** in the stickers section sends the 2×2 sticker PDF. **Test print** there is one 2×2 sticker. Download stays available. See `android-admin/README.md` for pairing.
+
+Otherwise, open the PDF in the MUNBYN app, or use Android’s print sheet. Paper size 4×2 in. Scale **Actual size / 100%**. No margins. No dithering or photo mode.
 
 ### From a PC
 

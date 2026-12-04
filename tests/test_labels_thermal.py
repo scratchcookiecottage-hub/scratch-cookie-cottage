@@ -333,6 +333,50 @@ class ThermalRouteTest(unittest.TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/admin/print/labels", resp.headers["Location"])
 
+    def test_inline_download_is_still_thermal_4x2(self):
+        resp = self.client.get(
+            f"/admin/print/labels.pdf?batch={BATCH}&qty_chocolate_chip=2&inline=1",
+            headers=APP,
+        )
+        self.assertEqual(resp.status_code, 200)
+        disposition = resp.headers["Content-Disposition"]
+        self.assertIn("inline", disposition.lower())
+        self.assertNotIn("attachment", disposition.lower())
+        self.assertIn("labels-4x2.pdf", disposition)
+        pages = _pages(resp.data)
+        self.assertEqual(len(pages), 2)
+        for page in pages:
+            _assert_thermal_page(self, page)
+
+    def test_default_download_stays_an_attachment(self):
+        resp = self.client.get(
+            f"/admin/print/labels.pdf?batch={BATCH}&qty_chocolate_chip=1",
+            headers=APP,
+        )
+        disposition = resp.headers["Content-Disposition"]
+        self.assertIn("attachment", disposition)
+        self.assertIn("labels-4x2.pdf", disposition)
+        pages = _pages(resp.data)
+        self.assertGreaterEqual(len(pages), 1)
+        _assert_thermal_page(self, pages[0])
+
+    def test_form_offers_direct_print_without_changing_the_pdf(self):
+        html = self.client.get(
+            f"/admin/print/labels?batch={BATCH}",
+            headers=APP,
+        ).get_data(as_text=True)
+        self.assertIn('id="direct-print" hidden', html)
+        self.assertIn(">Print</button>", html)
+        self.assertIn("Download 4×2 PDF", html)
+        self.assertIn('id="printer-bar" hidden', html)
+        self.assertIn("Test print", html)
+        self.assertIn(">Change</button>", html)
+        self.assertIn("/static/js/admin-print.js", html)
+        self.assertIn('inline: "1"', html)
+        self.assertIn("testWidthMm: 50.8", html)
+        self.assertNotIn("Avery", html)
+        self.assertNotIn('name="format"', html)
+
 
 if __name__ == "__main__":
     unittest.main()
