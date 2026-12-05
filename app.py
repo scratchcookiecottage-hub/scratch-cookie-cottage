@@ -557,7 +557,9 @@ def story():
                 photos.append(
                     {
                         "src": src,
-                        "alt": cookie.get("name") or "Scratch Cookie Cottage cookie",
+                        "alt": cookie.get("img_alt")
+                        or cookie.get("name")
+                        or "Scratch Cookie Cottage cookie",
                     }
                 )
     else:

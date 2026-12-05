@@ -347,6 +347,16 @@ class Config:
                 "description": "Rich, nutty brown butter with classic chocolate chips. Soft centers, golden edges.",
                 "img_default": "images/chocolate_chip.jpg",
                 "img_hover": "images/chocolate_chip_alt.jpg",
+                "img_alt": (
+                    "Brown butter chocolate chip cookie with dark chocolate "
+                    "pools and flaky sea salt on a white plate, Scratch Cookie "
+                    "Cottage Austin"
+                ),
+                "img_hover_alt": (
+                    "Overhead view of a brown butter chocolate chip cookie "
+                    "with dark chocolate pools and flaky sea salt on a white "
+                    "plate, Scratch Cookie Cottage Austin"
+                ),
             },
             "macadamia": {
                 "name": "Macadamia White Chocolate",
