@@ -708,8 +708,9 @@ def order():
         return redirect(url_for("order"))
 
     if fulfillment == "market":
-        # Stored as a normal pickup (admin, labels and emails stay unchanged);
-        # the order note tells the kitchen it is a market handoff.
+        # Stored as a normal pickup so admin totals and emails stay on the
+        # pickup path. The note is how packing labels tell a market handoff
+        # from cottage pickup.
         fulfillment = "pickup"
         market = Config.SUNDAY_MARKET
         market_note = f"MARKET PICKUP: {market['name']}, 10am-2pm"
@@ -1113,6 +1114,51 @@ def _order_item_summary(order: dict) -> list[str]:
     return lines or ["(see order list)"]
 
 
+def _market_name_from_notes(notes: str) -> str:
+    """Market name from the kitchen note, or '' when the note is not one.
+
+    Market orders are stored as pickup. The note written at checkout is
+    "MARKET PICKUP: {name}, 10am-2pm", with any customer note after it.
+    """
+    text = (notes or "").strip()
+    lowered = text.lower()
+    marker = "market pickup:"
+    if not lowered.startswith(marker):
+        return ""
+    rest = text[len(marker):].lstrip()
+    rest_lower = rest.lower()
+    for needle in (", 10am-2pm", ", 10am–2pm"):
+        at = rest_lower.find(needle)
+        if at >= 0:
+            return rest[:at].strip()
+    return ""
+
+
+def _packing_fulfillment(order: dict) -> tuple[str, str]:
+    """(Pickup|Delivery|Market, market name) for a packing label.
+
+    A market order is fulfillment "market", a pickup whose note starts with
+    the market handoff line, or a pickup on a market Sunday. Cottage pickup
+    and delivery are left as Pickup and Delivery.
+    """
+    raw = (order.get("fulfillment") or "pickup").strip().lower()
+    if raw == "delivery":
+        return "Delivery", ""
+    name = _market_name_from_notes(order.get("notes") or "")
+    market_day = False
+    pickup = (order.get("pickup_date") or "").strip()
+    if pickup:
+        try:
+            market_day = is_market_sunday(date.fromisoformat(pickup))
+        except ValueError:
+            market_day = False
+    if raw != "market" and not name and not market_day:
+        return "Pickup", ""
+    if not name:
+        name = (Config.SUNDAY_MARKET.get("name") or "").strip()
+    return "Market", name
+
+
 def _order_slip_payloads(orders: list[dict]) -> list[dict]:
     slips = []
     for order in orders:
@@ -1121,11 +1167,13 @@ def _order_slip_payloads(orders: list[dict]) -> list[dict]:
             when = format_pickup_date(order["pickup_date"])
         elif order.get("pickup_day"):
             when = str(order["pickup_day"]).capitalize()
+        fulfillment, market = _packing_fulfillment(order)
         slips.append(
             {
                 "name": order.get("customer_name") or "Customer",
                 "order_number": order.get("order_number") or "",
-                "fulfillment": (order.get("fulfillment") or "pickup").capitalize(),
+                "fulfillment": fulfillment,
+                "market": market,
                 "when": when,
                 "lines": _order_item_summary(order),
             }
