@@ -88,6 +88,9 @@ def _load_post(path: Path, include_drafts: bool = False) -> dict | None:
     description = meta.get("description") or ""
     image_name = (meta.get("image") or "").strip()
     image = _image_src(image_name)
+    og_image = _image_src((meta.get("og_image") or "").strip())
+    image_alt = (meta.get("image_alt") or "").strip()
+    updated = _as_date(meta.get("updated", ""), published) if meta.get("updated") else None
     # Escape raw HTML tags but leave '>' so Markdown blockquotes still work.
     safe_body = _rewrite_images(body.replace("&", "&amp;").replace("<", "&lt;"))
     html_body = markdown.markdown(
@@ -102,6 +105,9 @@ def _load_post(path: Path, include_drafts: bool = False) -> dict | None:
         "description": description,
         "image": image,
         "image_name": image_name,
+        "og_image": og_image,
+        "image_alt": image_alt,
+        "updated": updated,
         "body": body,
         "html": html_body,
         "draft": draft,

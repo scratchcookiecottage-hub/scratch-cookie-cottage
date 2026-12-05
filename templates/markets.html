@@ -1,12 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Farmers Markets — {{ business_name }}{% endblock %}
-{% block meta %}
-  {% if markets_paused %}
-  <meta name="description" content="Farmers market appearances are paused for now. Order Scratch Cookie Cottage cookies online for {{ fulfillment_phrase }}.">
-  {% else %}
-  <meta name="description" content="{{ fulfillment_phrase }}. Find us at the {{ sunday_market.name }} on {{ market_dates }} ({{ market_hours }}), {{ sunday_market.place }}, {{ sunday_market.address }}.">
-  {% endif %}
-{% endblock %}
+{% if markets_paused %}
+{% set seo_description = "Farmers market appearances are paused for now. Order Scratch Cookie Cottage cookies online for weekend cottage pickup or local delivery in Austin." %}
+{% else %}
+{% set seo_description = "Find Scratch Cookie Cottage at the " ~ sunday_market.name ~ " in Austin on select Sundays, " ~ market_hours ~ ", at " ~ sunday_market.place ~ ". Order ahead for market pickup." %}
+{% endif %}
+{% block title %}{% if markets_paused %}Farmers Markets{% else %}{{ sunday_market.name }} in Austin{% endif %} — {{ business_name }}{% endblock %}
 {% block content %}
 {% if markets_paused %}
   <section class="hero hero-compact">

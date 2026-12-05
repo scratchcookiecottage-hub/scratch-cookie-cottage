@@ -1,8 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Order Cookies — {{ business_name }}{% endblock %}
-{% block meta %}
-  <meta name="description" content="Build a 6-pack, add individual cookies, or choose a single-flavor minis {{ minis_per_pack }}-pack. Order anytime for {{ fulfillment_phrase }}. Weekly cutoff {{ cutoff_display() }} CST.">
-{% endblock %}
+{% set seo_description = "Build a $" ~ ('%.2f'|format(price_six_pack / 100)) ~ " six-pack, add $" ~ ('%.2f'|format(price_individual / 100)) ~ " singles, or get a $" ~ ('%.2f'|format(price_minis_pack / 100)) ~ " Minis Pack. Order small-batch cookies online for weekend cottage pickup or local delivery in Austin." %}
+{% block title %}Order Cookies Online in Austin — {{ business_name }}{% endblock %}
 {% block content %}
   <h1>Place Your Order</h1>
   <p class="lead">
@@ -37,7 +35,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <!-- Build your own 6-pack -->
     <div class="form-section">
-      <h3>Build-your-own 6-pack — {{ price_six_pack | money }}</h3>
+      <h2>Build-your-own 6-pack — {{ price_six_pack | money }}</h2>
       <p class="section-note">
         Pick any mix of flavors. Total must be a multiple of 6
         (6 = one pack, 12 = two packs, …).
@@ -80,7 +78,7 @@
 
     <!-- Individuals -->
     <div class="form-section">
-      <h3>Individual cookies — {{ price_individual | money }} each</h3>
+      <h2>Individual cookies — {{ price_individual | money }} each</h2>
       <p class="section-note">Add any number of single cookies (optional, on top of a 6-pack).</p>
       {% for cookie_id, cookie in catalog.items() %}
       <div class="qty-row">
@@ -119,7 +117,7 @@
     </div>
 
     <div class="form-section" id="minis-packs">
-      <h3>Minis Packs — {{ price_minis_pack | money }}</h3>
+      <h2>Minis Packs — {{ price_minis_pack | money }}</h2>
       <p class="section-note">
         Each pack is {{ minis_per_pack }} mini cookies of a single flavor.
         No mixing — pick a flavor, then how many packs you want.
@@ -163,7 +161,7 @@
     </div>
 
     <div class="form-section">
-      <h3>Your info</h3>
+      <h2>Your info</h2>
       <div class="field">
         <label for="customer_name">Name</label>
         <input type="text" id="customer_name" name="customer_name" required
@@ -182,7 +180,7 @@
     </div>
 
     <div class="form-section">
-      <h3>Pickup date</h3>
+      <h2>Pickup date</h2>
       {% if sunday_pickup_enabled %}
       <p class="section-note">
         Select a <strong>Saturday</strong> or <strong>Sunday</strong>.
@@ -231,7 +229,7 @@
     </div>
 
     <div class="form-section" data-delivery-geo="{{ url_for('static', filename='data/delivery-zips.geojson') }}">
-      <h3>Pickup or delivery</h3>
+      <h2>Pickup or delivery</h2>
       <div class="radio-row">
         <label>
           <input type="radio" name="fulfillment" value="pickup"
@@ -302,7 +300,7 @@
     </div>
 
     <div class="form-section">
-      <h3>Payment</h3>
+      <h2>Payment</h2>
       {% if stripe_enabled() %}
       <p class="section-note">
         Payment is due now by card. You’ll enter card details on the next screen.

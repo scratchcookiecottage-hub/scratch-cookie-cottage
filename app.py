@@ -27,6 +27,16 @@ from blog import (
     save_post,
 )
 from config import Config
+from seo_overrides import (
+    HERO_ALT,
+    HERO_DIMS,
+    HOME_FEATURED,
+    POST_ANSWER,
+    POST_SEO,
+    POST_UPDATED,
+    RELATED,
+    page_faq,
+)
 from db import (
     SEASONAL_ID,
     add_seasonal_image,
@@ -85,6 +95,33 @@ def handle_400(err):
     flash(getattr(err, "description", None) or "That request could not be completed.", "error")
     return redirect(request.referrer or url_for("index"))
 
+
+@app.before_request
+def seo_redirects():
+    """Send duplicate URL variants to the one canonical URL (301).
+
+    - /home: Google has crawled this old path from the home page and gets a 404.
+    - A trailing slash (/order/, /blog/, /story/) currently 404s; send it to /order etc.
+    Only GET/HEAD, and never the admin, API or static paths, so forms and payments
+    are untouched.
+    """
+    if request.method not in ("GET", "HEAD"):
+        return None
+    path = request.path
+    if path == "/home":
+        target = "/"
+    elif (
+        len(path) > 1
+        and path.endswith("/")
+        and not path.startswith(("/admin", "/api", "/static", "/stripe"))
+    ):
+        target = path.rstrip("/") or "/"
+    else:
+        return None
+    if request.query_string:
+        target += "?" + request.query_string.decode("utf-8", "ignore")
+    return redirect(target, code=301)
+
 if Config.stripe_enabled():
     stripe.api_key = Config.STRIPE_SECRET_KEY
 
@@ -99,6 +136,11 @@ app.jinja_env.globals["batch_week_label"] = batch_week_label
 app.jinja_env.globals["cutoff_display"] = cutoff_display
 app.jinja_env.globals["stripe_enabled"] = Config.stripe_enabled
 app.jinja_env.globals["printify_shop_url"] = Config.PRINTIFY_SHOP_URL
+
+
+# Instagram profile linked from the live /links page; used for schema sameAs when
+# INSTAGRAM_HANDLE is not set in the environment.
+INSTAGRAM_PROFILE_URL = "https://www.instagram.com/scratchcookiecottage/"
 
 
 def _is_market_iso(iso) -> bool:
@@ -127,7 +169,55 @@ def inject_globals():
         fulfillment_phrase = "Saturday or Sunday cottage pickup or local delivery"
     og_image = Config.PUBLIC_BASE_URL + "/static/images/chocolate_chip.jpg"
     logo_url = Config.PUBLIC_BASE_URL + "/static/images/logo.png"
-    return {
+    home_url = Config.PUBLIC_BASE_URL + "/"
+    # Only facts that are already public on the site: name, URL, e-mail, the
+    # Austin / West Lake Hills service area and the social profiles. No street
+    # address, phone, hours or ratings (none are published; do not invent them).
+    bakery_ld = {
+        "@context": "https://schema.org",
+        "@type": "Bakery",
+        "@id": Config.PUBLIC_BASE_URL + "/#bakery",
+        "name": "Scratch Cookie Cottage",
+        "description": (
+            "Small-batch, from-scratch cookies baked in a cottage kitchen in the "
+            "Austin / West Lake Hills area of Texas."
+        ),
+        "url": home_url,
+        "email": Config.CONTACT_EMAIL,
+        "image": logo_url,
+        "logo": logo_url,
+        "priceRange": "$",
+        "address": {
+            "@type": "PostalAddress",
+            "addressLocality": Config.BUSINESS_LOCALITY,
+            "addressRegion": Config.BUSINESS_REGION,
+            "addressCountry": "US",
+        },
+        "areaServed": [
+            {"@type": "City", "name": "Austin"},
+            {"@type": "City", "name": "West Lake Hills"},
+        ],
+        "sameAs": list(
+            dict.fromkeys(
+                u
+                for u in (
+                    Config.instagram_url() or INSTAGRAM_PROFILE_URL,
+                    Config.facebook_url(),
+                )
+                if u
+            )
+        ),
+    }
+    website_ld = {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "@id": Config.PUBLIC_BASE_URL + "/#website",
+        "name": "Scratch Cookie Cottage",
+        "alternateName": ["scratchcookiecottage.com"],
+        "url": home_url,
+        "publisher": {"@id": Config.PUBLIC_BASE_URL + "/#bakery"},
+    }
+    ctx = {
         "order_open": True,  # cookies can be ordered anytime
         "window_message": msg,
         "same_week_open": sw["same_week_open"],
@@ -162,25 +252,28 @@ def inject_globals():
         "cottage_food_disclosure": Config.COTTAGE_FOOD_DISCLOSURE,
         "public_base_url": Config.PUBLIC_BASE_URL,
         "og_image": og_image,
-        "ld_json": {
-            "@context": "https://schema.org",
-            "@type": "Bakery",
-            "name": "Scratch Cookie Cottage",
-            "description": "Small-batch cookies in Austin, Texas.",
-            "url": Config.PUBLIC_BASE_URL,
-            "email": Config.CONTACT_EMAIL,
-            "image": logo_url,
-            "priceRange": "$",
-            "address": {
-                "@type": "PostalAddress",
-                "addressLocality": Config.BUSINESS_LOCALITY,
-                "addressRegion": Config.BUSINESS_REGION,
-                "addressCountry": "US",
-            },
-            "areaServed": {"@type": "City", "name": "Austin"},
-            "sameAs": [u for u in (Config.instagram_url(), Config.facebook_url()) if u],
-        },
+        "ld_json": bakery_ld,
+        "website_ld": website_ld,
     }
+    faq = page_faq(request.path, {**ctx, "money": money})
+    ctx["page_faq"] = faq
+    ctx["faq_ld"] = (
+        {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "mainEntity": [
+                {
+                    "@type": "Question",
+                    "name": q,
+                    "acceptedAnswer": {"@type": "Answer", "text": ans},
+                }
+                for q, ans in faq
+            ],
+        }
+        if faq
+        else None
+    )
+    return ctx
 
 
 def admin_required(fn):
@@ -367,9 +460,69 @@ def stripe_line_items_from_order(lines: list[dict], delivery_fee: int) -> list[d
 # ── Public pages ──────────────────────────────────────────────
 
 
+def _product_ld() -> dict:
+    """Product + Offer markup for the four core flavors, the six-pack and the Minis
+    Pack. Names, descriptions and photos are the ones already on the home page;
+    prices come straight from Config so a price change updates the markup too.
+    Availability, shipping and return fields are left out on purpose (not published)."""
+    base = Config.PUBLIC_BASE_URL.rstrip("/")
+    order_url = base + "/order"
+    brand = {"@type": "Brand", "name": "Scratch Cookie Cottage"}
+
+    def offer(cents: int) -> dict:
+        return {
+            "@type": "Offer",
+            "price": f"{cents / 100:.2f}",
+            "priceCurrency": "USD",
+            "url": order_url,
+        }
+
+    items = []
+    for cid, cookie in Config.cookie_catalog().items():
+        item = {
+            "@type": "Product",
+            "@id": f"{base}/#product-{cid.replace('_', '-')}",
+            "name": cookie["name"],
+            "description": cookie["description"],
+            "brand": brand,
+            "offers": offer(Config.PRICE_INDIVIDUAL_CENTS),
+        }
+        if cookie.get("img_default"):
+            item["image"] = f"{base}/static/{cookie['img_default']}"
+        items.append(item)
+    items.append(
+        {
+            "@type": "Product",
+            "@id": base + "/#product-six-pack",
+            "name": "Build-your-own six-pack of cookies",
+            "description": "Mix any of our flavors in a half-dozen box.",
+            "brand": brand,
+            "offers": offer(Config.PRICE_SIX_PACK_CENTS),
+        }
+    )
+    items.append(
+        {
+            "@type": "Product",
+            "@id": base + "/#product-minis-pack",
+            "name": "Minis Pack",
+            "description": (
+                f"{Config.MINIS_PER_PACK} mini cookies of a single flavor."
+            ),
+            "brand": brand,
+            "offers": offer(Config.PRICE_MINIS_PACK_CENTS),
+        }
+    )
+    return {"@context": "https://schema.org", "@graph": items}
+
+
 @app.route("/")
 def index():
-    return render_template("index.html")
+    featured = [get_post(slug) for slug in HOME_FEATURED]
+    return render_template(
+        "index.html",
+        featured_posts=[p for p in featured if p],
+        product_ld=_product_ld(),
+    )
 
 
 @app.route("/api/seasonal")
@@ -423,45 +576,120 @@ def blog_index():
     return render_template("blog/index.html", posts=list_posts())
 
 
+def _post_modified(post: dict):
+    """Front matter `updated:` wins, then the recorded live edit date, else None."""
+    if post.get("updated"):
+        return post["updated"]
+    raw = POST_UPDATED.get(post["slug"])
+    if raw:
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            return None
+    return None
+
+
 @app.route("/blog/<slug>")
 def blog_post(slug):
     post = get_post(slug)
     if not post:
         return render_template("blog/missing.html"), 404
-    og = post["image"]
+    base = Config.PUBLIC_BASE_URL.rstrip("/")
+    post_url = f"{base}/blog/{post['slug']}"
+    seo = POST_SEO.get(post["slug"], {})
+    seo_title = seo.get("title") or post["title"]
+    seo_description = seo.get("description") or post["description"] or post["title"]
+
+    # Hero image: social/OG image can be a wider crop (front matter og_image).
+    hero_file = (post.get("image_name") or "").rsplit("/", 1)[-1]
+    hero_alt = post.get("image_alt") or HERO_ALT.get(hero_file) or post["title"]
+    hero_dims = HERO_DIMS.get(hero_file)
+    og = post.get("og_image") or post["image"]
     if og and og.startswith("/"):
-        og = Config.PUBLIC_BASE_URL.rstrip("/") + og
+        og = base + og
+
     article_ld = {
         "@context": "https://schema.org",
         "@type": "BlogPosting",
+        "@id": post_url + "#article",
         "headline": post["title"],
+        "description": seo_description,
         "datePublished": post["date"].isoformat(),
-        "description": post["description"] or post["title"],
-        "author": {"@type": "Organization", "name": "Scratch Cookie Cottage"},
-        "publisher": {"@type": "Organization", "name": "Scratch Cookie Cottage"},
-        "mainEntityOfPage": f"{Config.PUBLIC_BASE_URL}/blog/{post['slug']}",
+        "inLanguage": "en-US",
+        "author": {"@type": "Organization", "name": "Scratch Cookie Cottage", "url": base + "/"},
+        "publisher": {
+            "@type": "Organization",
+            "name": "Scratch Cookie Cottage",
+            "url": base + "/",
+            "logo": {"@type": "ImageObject", "url": base + "/static/images/logo.png"},
+        },
+        "mainEntityOfPage": {"@type": "WebPage", "@id": post_url},
     }
+    modified = _post_modified(post)
+    if modified:
+        article_ld["dateModified"] = modified.isoformat()
     if og:
-        article_ld["image"] = og
-    kwargs = {"post": post, "article_ld": article_ld}
+        article_ld["image"] = [og]
+    breadcrumb_ld = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": base + "/"},
+            {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
+            {"@type": "ListItem", "position": 3, "name": post["title"], "item": post_url},
+        ],
+    }
+
+    related = [get_post(s) for s in RELATED.get(post["slug"], [])]
+    related = [p for p in related if p and p["slug"] != post["slug"]]
+    if not related:
+        related = [p for p in list_posts() if p["slug"] != post["slug"]][:3]
+
+    kwargs = {
+        "post": post,
+        "article_ld": article_ld,
+        "breadcrumb_ld": breadcrumb_ld,
+        "seo_title": seo_title,
+        "seo_description": seo_description,
+        "hero_alt": hero_alt,
+        "hero_dims": hero_dims,
+        "related_posts": related,
+        "short_answer": POST_ANSWER.get(post["slug"], ""),
+        "modified": modified,
+    }
     if og:
         kwargs["og_image"] = og
     return render_template("blog/post.html", **kwargs)
 
 
+_SITEMAP_TEMPLATES = {
+    "/": "index.html",
+    "/order": "order.html",
+    "/story": "story.html",
+    "/blog": "blog/index.html",
+    "/merch": "merch.html",
+    "/markets": "markets.html",
+    "/wholesale": "wholesale.html",
+    "/links": "links.html",
+}
+
+
+def _template_lastmod(path: str) -> str:
+    """Date a core page's template file last changed (empty if unknown)."""
+    name = _SITEMAP_TEMPLATES.get(path)
+    if not name:
+        return ""
+    try:
+        mtime = os.path.getmtime(os.path.join(app.root_path, "templates", name))
+    except OSError:
+        return ""
+    return datetime.fromtimestamp(mtime).date().isoformat()
+
+
 @app.route("/sitemap.xml")
 def sitemap():
     base = Config.PUBLIC_BASE_URL.rstrip("/")
-    urls = [
-        "/",
-        "/order",
-        "/story",
-        "/blog",
-        "/merch",
-        "/markets",
-        "/wholesale",
-        "/links",
-    ]
+    urls = list(_SITEMAP_TEMPLATES)
     if not market_active():
         # No upcoming market Sundays; keep /markets out of the sitemap.
         urls = [u for u in urls if u != "/markets"]
@@ -472,11 +700,16 @@ def sitemap():
     for path in urls:
         lines.append("  <url>")
         lines.append(f"    <loc>{base}{path}</loc>")
+        lastmod = _template_lastmod(path)
+        if lastmod:
+            lines.append(f"    <lastmod>{lastmod}</lastmod>")
         lines.append("  </url>")
     for post in list_posts():
         lines.append("  <url>")
         lines.append(f"    <loc>{base}/blog/{post['slug']}</loc>")
-        lines.append(f"    <lastmod>{post['date'].isoformat()}</lastmod>")
+        lines.append(
+            f"    <lastmod>{(_post_modified(post) or post['date']).isoformat()}</lastmod>"
+        )
         lines.append("  </url>")
     lines.append("</urlset>")
     return Response("\n".join(lines) + "\n", mimetype="application/xml")

@@ -1,8 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Blog — {{ business_name }}{% endblock %}
-{% block meta %}
-  <meta name="description" content="Notes from the Scratch Cookie Cottage kitchen in Austin, Texas — seasonal flavors, cottage-food baking, and pickup weekends.">
-{% endblock %}
+{% set seo_description = "Notes from the Scratch Cookie Cottage kitchen in Austin, Texas: small-batch baking, cookie flavors and textures, and how weekend ordering works." %}
+{% block title %}Kitchen Notes: Small-Batch Cookie Blog — {{ business_name }}{% endblock %}
 {% block content %}
   <section class="hero hero-compact">
     <p class="eyebrow">From the cottage kitchen</p>
@@ -17,7 +15,7 @@
       <article class="blog-card">
         {% if post.image %}
         <a class="blog-card-photo" href="{{ url_for('blog_post', slug=post.slug) }}">
-          <img src="{{ post.image }}" alt="">
+          <img src="{{ post.image }}" alt="{{ post.title }}" loading="lazy">
         </a>
         {% endif %}
         <div class="blog-card-body">

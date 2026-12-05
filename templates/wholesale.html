@@ -1,8 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Wholesale — {{ business_name }}{% endblock %}
-{% block meta %}
-  <meta name="description" content="Events, offices, gift boxes, or standing orders from Scratch Cookie Cottage. Tell us what you need and we’ll follow up by email.">
-{% endblock %}
+{% set seo_description = "Bulk and wholesale cookie orders for Austin events, offices and gift boxes from Scratch Cookie Cottage. Tell us what you need and we’ll follow up by email." %}
+{% block title %}Bulk & Wholesale Cookies in Austin — {{ business_name }}{% endblock %}
 {% block content %}
   <h1>Bulk, custom &amp; wholesale</h1>
   <p class="lead">
@@ -10,6 +8,7 @@
     and we’ll follow up by email.
   </p>
 
+  <h2>Tell us about your order</h2>
   <form class="order-form" method="post" action="{{ url_for('wholesale') }}" style="max-width:560px; margin:0 auto;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-section">
