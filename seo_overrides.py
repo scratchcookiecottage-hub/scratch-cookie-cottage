@@ -116,6 +116,11 @@ HERO_DIMS: dict[str, tuple[int, int]] = {
     "austin-cookie-gift-box-macadamia.jpg": (1168, 880),
     "corporate-cookies-austin.jpg": (1168, 880),
     "scratch-cookie-cottage-mini-chocolate-chunk-cookies.jpg": (1600, 1541),
+    "brown-butter-chocolate-chip-cookies-austin.jpg": (1600, 900),
+    "cookie-delivery-west-lake-hills-austin.jpg": (1600, 900),
+    "holiday-cookie-gifts-austin.jpg": (1600, 900),
+    "how-to-keep-cookies-fresh-austin.jpg": (1600, 900),
+    "salted-caramel-chocolate-pecan-cookies-austin.jpg": (1600, 1067),
 }
 
 # Curated "keep reading" links shown under each post (anchor text = post title).
