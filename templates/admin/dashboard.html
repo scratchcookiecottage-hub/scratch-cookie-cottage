@@ -29,7 +29,7 @@
     </div>
   </div>
 
-  <p class="lead">{{ batch_label }} · {{ orders|length }} order(s)</p>
+  <p class="lead">{{ batch_label }} · {{ open_count }} order(s)</p>
 
   <div class="panel" style="text-align:left; margin-bottom:20px;">
     <p style="margin:0 0 10px;">
@@ -100,8 +100,33 @@
     </ul>
   </div>
 
+  <div class="admin-order-actions no-print">
+    <form method="post" action="{{ url_for('admin_clear_finished') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="batch" value="{{ selected_batch }}">
+      <button type="submit" class="btn secondary" aria-label="Clear finished orders">Clear</button>
+    </form>
+    {% if show_cleared %}
+      <a class="btn secondary" href="{{ url_for('admin_dashboard', batch=selected_batch) }}">Hide cleared</a>
+      <form method="post" action="{{ url_for('admin_restore_cleared') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="batch" value="{{ selected_batch }}">
+        <button type="submit" class="btn secondary">Restore</button>
+      </form>
+    {% else %}
+      <a class="btn secondary" href="{{ url_for('admin_dashboard', batch=selected_batch, show_cleared=1) }}">
+        Show cleared{% if hidden_count %} ({{ hidden_count }}){% endif %}
+      </a>
+    {% endif %}
+  </div>
+  <p class="admin-order-note no-print">
+    Clear hides finished orders (picked up, delivered, or cancelled) from this list.
+    Nothing is deleted. Show cleared brings them back.
+    Finished and cleared orders are left out of the counts above and out of label printing.
+  </p>
+
   {% if not orders %}
-    <div class="panel">No confirmed orders for this batch yet.</div>
+    <div class="panel">No open orders for this batch.</div>
   {% else %}
   <div style="overflow-x:auto;">
     <table class="admin-table">
@@ -119,7 +144,7 @@
       </thead>
       <tbody>
         {% for o in orders %}
-        <tr>
+        <tr class="{% if o.status in terminal_statuses or o.cleared_at %}is-cleared{% endif %}">
           <td>
             <strong>{{ o.order_number }}</strong><br>
             <span style="color:var(--muted); font-size:0.8rem;">{{ o.created_at | localdt }}</span>
@@ -173,12 +198,14 @@
             <form method="post" action="{{ url_for('admin_set_status', order_id=o.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="batch" value="{{ selected_batch }}">
-              <select name="status" onchange="this.form.submit()">
-                {% for s in ['new','confirmed','baked','picked_up','delivered','cancelled'] %}
+              {% if show_cleared %}<input type="hidden" name="show_cleared" value="1">{% endif %}
+              <select name="status" onchange="this.form.submit()" aria-label="Status for {{ o.order_number }}">
+                {% for s in order_statuses %}
                   <option value="{{ s }}" {% if o.status == s %}selected{% endif %}>{{ s }}</option>
                 {% endfor %}
               </select>
             </form>
+            {% if o.cleared_at %}<span class="badge">cleared</span>{% endif %}
           </td>
         </tr>
         {% endfor %}

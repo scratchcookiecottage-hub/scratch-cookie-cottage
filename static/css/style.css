@@ -890,6 +890,38 @@ h3.script { font-size: 1.45rem; margin: 0 0 10px; }
   margin-bottom: 24px;
 }
 
+.admin-order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: stretch;
+  justify-content: flex-start;
+  margin: 0 0 12px;
+}
+
+.admin-order-actions form { margin: 0; }
+
+.admin-order-actions .btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  height: 48px;
+  padding: 0 22px;
+  line-height: 1.2;
+}
+
+.admin-order-note {
+  color: var(--brown-soft);
+  font-size: 1rem;
+  line-height: 1.45;
+  margin: 0 0 16px;
+  text-align: left;
+}
+
+.admin-table tr.is-cleared td { color: var(--muted); }
+
 .counts-box {
   background: var(--cream);
   border-radius: var(--radius);
@@ -1100,6 +1132,9 @@ h3.script { font-size: 1.45rem; margin: 0 0 10px; }
   .story-photos { grid-template-columns: 1fr 1fr; }
   .btn { width: 100%; }
   .btn-row { flex-direction: column; align-items: stretch; }
+  .admin-order-actions { flex-direction: column; align-items: stretch; }
+  .admin-order-actions form,
+  .admin-order-actions .btn { width: 100%; }
   .qty-row {
     grid-template-columns: 1fr;
     gap: 8px;

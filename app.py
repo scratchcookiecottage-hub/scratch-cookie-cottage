@@ -28,11 +28,14 @@ from blog import (
 )
 from config import Config
 from db import (
+    ORDER_STATUSES,
     SEASONAL_ID,
+    TERMINAL_STATUSES,
     add_seasonal_image,
     aggregate_cookie_counts,
     aggregate_minis_counts,
     aggregate_product_summary,
+    clear_finished_orders,
     create_order,
     delete_seasonal_image,
     get_order_by_id,
@@ -44,6 +47,7 @@ from db import (
     list_batch_weeks,
     list_orders,
     list_push_tokens,
+    restore_cleared_orders,
     save_push_token,
     save_factory_shots,
     save_seasonal,
@@ -59,9 +63,9 @@ from order_window import (
     batch_pickup_dates,
     batch_week_from_pickup_date,
     batch_week_label,
-    current_batch_week,
     cutoff_display,
     format_pickup_date,
+    fulfillment_batch_week,
     is_pickup_date_available,
     is_market_sunday,
     list_pickup_slots,
@@ -930,14 +934,56 @@ def admin_logout():
     return redirect(url_for("index"))
 
 
+def _selected_batch() -> str:
+    """Batch the admin screens are working. Explicit ?batch= wins.
+
+    Otherwise this is the weekend being packed, not the newest week that
+    still has a paid order and not the next weekend still open for orders.
+    """
+    chosen = (request.values.get("batch") or "").strip()
+    return chosen or fulfillment_batch_week()
+
+
+def _show_cleared() -> bool:
+    return (request.values.get("show_cleared") or "").strip().lower() in (
+        "1",
+        "true",
+        "on",
+        "yes",
+    )
+
+
+def _dashboard_redirect(batch: str):
+    kwargs = {"batch": batch}
+    if _show_cleared():
+        kwargs["show_cleared"] = 1
+    return redirect(url_for("admin_dashboard", **kwargs))
+
+
 @app.route("/admin")
 @admin_required
 def admin_dashboard():
+    selected = _selected_batch()
     weeks = list_batch_weeks()
-    selected = request.args.get("batch") or (weeks[0] if weeks else current_batch_week())
-    orders = list_orders(batch_week=selected)
-    counts = aggregate_cookie_counts(orders)
-    products = aggregate_product_summary(orders)
+    if selected and selected not in weeks:
+        weeks = sorted(set(weeks) | {selected}, reverse=True)
+    # Open orders drive the counts and the default list. Finished and
+    # cleared rows are a separate lookup so Show cleared can reveal them
+    # without putting them back into the bake numbers.
+    active = list_orders(batch_week=selected)
+    everyone = list_orders(
+        batch_week=selected, include_finished=True, include_cleared=True
+    )
+    show_cleared = _show_cleared()
+    orders = everyone if show_cleared else active
+    hidden_count = sum(
+        1
+        for order in everyone
+        if (order.get("status") or "") in TERMINAL_STATUSES
+        or (order.get("cleared_at") or "").strip()
+    )
+    counts = aggregate_cookie_counts(active)
+    products = aggregate_product_summary(active)
     catalog = store_catalog(include_inactive=True)
     pickup_dates = batch_pickup_dates(selected)
 
@@ -952,15 +998,22 @@ def admin_dashboard():
             count_rows.append({"id": cookie_id, "name": cookie_id, "qty": q})
             total_cookies += q
 
-    minis_rows, minis_total = _minis_bake_rows(orders, catalog)
+    minis_rows, minis_total = _minis_bake_rows(active, catalog)
 
-    fri = sum(1 for o in orders if (o.get("pickup_day") or "") == "friday")
-    sat = sum(1 for o in orders if (o.get("pickup_day") or "") == "saturday")
-    sun = sum(1 for o in orders if (o.get("pickup_day") or "") == "sunday")
+    # Friday is no longer offered. This is open Friday orders that belong
+    # to the selected week, not every order from before the week.
+    fri = sum(1 for o in active if (o.get("pickup_day") or "") == "friday")
+    sat = sum(1 for o in active if (o.get("pickup_day") or "") == "saturday")
+    sun = sum(1 for o in active if (o.get("pickup_day") or "") == "sunday")
 
     return render_template(
         "admin/dashboard.html",
         orders=orders,
+        open_count=len(active),
+        hidden_count=hidden_count,
+        show_cleared=show_cleared,
+        order_statuses=ORDER_STATUSES,
+        terminal_statuses=TERMINAL_STATUSES,
         count_rows=count_rows,
         total_cookies=total_cookies,
         minis_rows=minis_rows,
@@ -1001,7 +1054,7 @@ def admin_notify_test():
 @app.route("/admin/print/orders")
 @admin_required
 def admin_print_orders():
-    selected = request.args.get("batch") or current_batch_week()
+    selected = _selected_batch()
     orders = list_orders(batch_week=selected)
     pickup_dates = batch_pickup_dates(selected)
     return render_template(
@@ -1017,7 +1070,7 @@ def admin_print_orders():
 @app.route("/admin/print/counts")
 @admin_required
 def admin_print_counts():
-    selected = request.args.get("batch") or current_batch_week()
+    selected = _selected_batch()
     orders = list_orders(batch_week=selected)
     counts = aggregate_cookie_counts(orders)
     products = aggregate_product_summary(orders)
@@ -1213,7 +1266,7 @@ def _label_rows_for_batch(selected: str) -> tuple[list[dict], int]:
 @app.route("/admin/print/labels")
 @admin_required
 def admin_print_labels():
-    selected = request.args.get("batch") or current_batch_week()
+    selected = _selected_batch()
     rows, cookie_total = _label_rows_for_batch(selected)
     order_count = len(list_orders(batch_week=selected))
     total = cookie_total + order_count
@@ -1234,7 +1287,7 @@ def admin_print_labels():
 @app.route("/admin/print/labels.pdf")
 @admin_required
 def admin_print_labels_pdf():
-    selected = request.args.get("batch") or current_batch_week()
+    selected = _selected_batch()
     rows, cookie_total = _label_rows_for_batch(selected)
     orders = list_orders(batch_week=selected)
     slips = _order_slip_payloads(orders)
@@ -1624,13 +1677,41 @@ def admin_seasonal():
     )
 
 
+@app.route("/admin/orders/clear", methods=["POST"])
+@admin_required
+def admin_clear_finished():
+    """Hide finished orders in this batch. The rows stay in the database."""
+    batch = _selected_batch()
+    n = clear_finished_orders(batch)
+    if n:
+        noun = "order" if n == 1 else "orders"
+        flash(f"Cleared {n} finished {noun}. Nothing was deleted.", "ok")
+    else:
+        flash("No finished orders to clear.", "ok")
+    return redirect(url_for("admin_dashboard", batch=batch))
+
+
+@app.route("/admin/orders/restore", methods=["POST"])
+@admin_required
+def admin_restore_cleared():
+    """Remove the cleared stamp for this batch. Finished rows stay stored."""
+    batch = _selected_batch()
+    n = restore_cleared_orders(batch)
+    if n:
+        noun = "order" if n == 1 else "orders"
+        flash(f"Restored {n} cleared {noun}.", "ok")
+    else:
+        flash("No cleared orders to restore.", "ok")
+    return redirect(url_for("admin_dashboard", batch=batch, show_cleared=1))
+
+
 @app.route("/admin/order/<int:order_id>/status", methods=["POST"])
 @admin_required
 def admin_set_status(order_id):
     status = request.form.get("status", "new")
-    if status in ("new", "confirmed", "baked", "picked_up", "delivered", "cancelled"):
+    if status in ORDER_STATUSES:
         set_order_status(order_id, status)
-    return redirect(url_for("admin_dashboard", batch=request.form.get("batch")))
+    return _dashboard_redirect(request.form.get("batch") or _selected_batch())
 
 
 @app.cli.command("init-db")

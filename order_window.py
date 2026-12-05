@@ -175,8 +175,12 @@ def batch_week_from_pickup_date(pickup: date | str) -> str:
 
 def current_batch_week(at: Optional[datetime] = None) -> str:
     """
-    Default admin batch: the next weekend customers can still order for.
+    Next weekend customers can still order for.
     (Earliest week whose Sat/Sun are still available.)
+
+    After the Wednesday cutoff this moves to the following weekend.
+    The kitchen is still packing the weekend that just locked; that
+    key is fulfillment_batch_week(), not this one.
     """
     now = at.astimezone(_tz()) if at else now_local()
     today = now.date()
@@ -188,6 +192,38 @@ def current_batch_week(at: Optional[datetime] = None) -> str:
             if ok:
                 return batch_week_from_pickup_date(d)
     return monday_of(today).isoformat()
+
+
+def fulfillment_batch_week(at: Optional[datetime] = None) -> str:
+    """Monday key of the weekend currently being packed.
+
+    This calendar week's Monday, from Monday through Sunday. Packing
+    does not jump ahead when the Wednesday order cutoff closes same-week
+    ordering. current_batch_week() does, so the admin list must not use it
+    as the default or Thursday–Sunday prints the following weekend.
+    """
+    now = at.astimezone(_tz()) if at else now_local()
+    return monday_of(now.date()).isoformat()
+
+
+def effective_batch_week(batch_week: str, pickup_date: str = "") -> str:
+    """Batch an order belongs to.
+
+    A stored pickup date is the source of truth: the order files to the
+    Monday of that date, even when batch_week was saved as some other
+    week. That keeps an earlier Friday (or any earlier pickup) out of a
+    later week's list and print set, whatever its status is. Legacy rows
+    with an empty pickup date stay on the stored key.
+    """
+    raw = (pickup_date or "").strip()
+    if raw:
+        try:
+            pickup = date.fromisoformat(raw[:10])
+        except ValueError:
+            pickup = None
+        if pickup is not None:
+            return batch_week_from_pickup_date(pickup)
+    return (batch_week or "").strip()
 
 
 def batch_week_label(batch_week: str) -> str:
