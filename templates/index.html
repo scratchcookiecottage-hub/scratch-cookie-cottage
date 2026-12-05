@@ -61,7 +61,7 @@
           <img
             class="img-default"
             src="{% if cookie.img_default.startswith('http') %}{{ cookie.img_default }}{% else %}{{ url_for('static', filename=cookie.img_default) }}{% endif %}"
-            alt="{{ cookie.name }} cookie, close-up"
+            alt="{{ cookie.img_alt or (cookie.name ~ ' cookie, close-up') }}"
             width="400"
             height="210"
           >
@@ -69,7 +69,7 @@
             <img
               class="img-hover"
               src="{% if cookie.img_hover.startswith('http') %}{{ cookie.img_hover }}{% else %}{{ url_for('static', filename=cookie.img_hover) }}{% endif %}"
-              alt="{{ cookie.name }} cookie on a simple background"
+              alt="{{ cookie.img_hover_alt or (cookie.name ~ ' cookie on a simple background') }}"
               width="400"
               height="210"
               loading="lazy"
