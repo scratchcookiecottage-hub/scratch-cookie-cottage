@@ -4,6 +4,7 @@ Flask storefront for **Scratch Cookie Cottage**:
 
 - **Individual cookies** — $4.00 each  
 - **Build-your-own 6-pack** (half dozen) — $22.00  
+- **Minis Pack** — $10.00 (8 minis, one flavor)  
 - Flavors: Brown Butter Chocolate Chip, Macadamia White Chocolate, Salted Caramel Chocolate Pecan, White Miso Peanut Butter  
 - **Order anytime** — no closed storefront for cookies  
 - **Pickup calendar:** choose a future Saturday or Sunday  
@@ -87,16 +88,26 @@ Add image URLs in `config.py` under `salted_caramel` (`img_default` / `img_hover
 
 ## Ordering & weekly pickup cutoff
 
-Cookie orders are accepted **any day**. Customers pick a **Saturday or Sunday** on the calendar. Friday is not offered.
+Cookie orders are accepted **any day**. Customers pick a **Saturday or Sunday** on the calendar. Friday is not offered. While `SUNDAY_PICKUP_ENABLED` is off, the calendar is Saturdays only and every Sunday, market dates included, is rejected.
 
-Saturday, and every regular Sunday, is cottage pickup or local delivery. Three Sundays — Dec 6, Dec 13, and Dec 20, 2026 — are **market pickup only** at the Triangle Farmers Market, Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751 (near 45th and Guadalupe), 10am–2pm. Cottage pickup and delivery are not available on those dates. After Dec 20 those dates drop off and Sundays return to cottage pickup or local delivery.
+**Prices** (defaults in `config.py`):
+
+- **Individual cookies** — $4.00 each (`PRICE_INDIVIDUAL_CENTS`, 400)
+- **Build-your-own 6-pack** — $22.00 (`PRICE_SIX_PACK_CENTS`, 2200). The mix must total a multiple of 6 cookies. Each set of 6 is one pack.
+- **Minis Pack** — $10.00 (`PRICE_MINIS_PACK_CENTS`, 1000) for 8 mini cookies (`MINIS_PER_PACK`). One flavor per pack; flavors are not mixed.
+
+**Fulfillment**
+
+- **Saturday**, and any Sunday that is not a market day: cottage **pickup** or local **delivery**. Same ZIPs, minimum, and fee as Saturday.
+- **Market Sundays** are market pickup only. The default dates are Dec 6, Dec 13, and Dec 20, 2026 (`MARKET_SUNDAY_DATES`). On those Sundays the only option is market pickup at the Triangle Farmers Market, Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751 (near 45th and Guadalupe), 10am–2pm. Cottage pickup and delivery are not available. Past dates drop off on their own. After Dec 20, Sundays are cottage pickup or local delivery again. An empty `MARKET_SUNDAY_DATES` means no market Sundays.
+- **Local delivery** requires a cookie total of at least **$20.00** (`DELIVERY_MIN_CENTS`, 2000) and a ZIP in `DELIVERY_ZIPS` (about 20 minutes from 78746). The delivery fee defaults to **$0.00** (`DELIVERY_FEE_CENTS`). A fee is added only on delivery orders, and only when that value is above zero.
 
 | When you order | Same-week Sat/Sun | Future weekends |
 |----------------|-------------------|-----------------|
 | Before Wed 11:59 PM Central | **Available** | Available |
 | After Wed 11:59 PM Central | **Greyed out** | Available |
 
-A Sunday shares that weekend's Monday batch key, so it locks at the same Wednesday cutoff as that Saturday. Timezone default: `America/Chicago`. Change `TIMEZONE` / `CUTOFF_*` / `PICKUP_WEEKS_AHEAD` / `SUNDAY_PICKUP_ENABLED` / `MARKET_SUNDAY_DATES` in `.env`.
+A Sunday shares that weekend's Monday batch key, so it locks at the same Wednesday cutoff as that Saturday. Timezone default: `America/Chicago`. Change `TIMEZONE` / `CUTOFF_*` / `PICKUP_WEEKS_AHEAD` / `SUNDAY_PICKUP_ENABLED` / `MARKET_SUNDAY_DATES` / `PRICE_*` / `DELIVERY_MIN_CENTS` / `DELIVERY_FEE_CENTS` in `.env`.
 
 Batch week in admin is based on the **chosen pickup date’s weekend**, not the day the order was placed.
 
@@ -111,7 +122,7 @@ Batch week in admin is based on the **chosen pickup date’s weekend**, not the 
 
 ## Printing labels (MUNBYN 4×2 thermal)
 
-**Print labels** builds one PDF, `labels-4x2.pdf`. Every page is 4 in wide × 2 in tall, one label per page. Packing labels for paid orders come first (customer, order number, pickup or delivery, date, items). Cottage-food cookie labels follow. The order list and the bake sheet stay letter-size.
+**Print labels** builds one PDF, `labels-4x2.pdf`. Every page is 4 in wide × 2 in tall, one label per page. Packing labels for paid orders come first (customer, order number, pickup, market, or delivery, date, and items). A long order continues on another packing label, marked 1 of 2, instead of leaving items off. Cottage-food cookie labels follow. The order list and the bake sheet stay letter-size.
 
 Two choices, not a toggle:
 

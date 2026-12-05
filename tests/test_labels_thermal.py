@@ -31,6 +31,7 @@ from labels.thermal import (  # noqa: E402
     build_labels_pdf,
     cookie_label_plan,
     draw_cookie_label,
+    draw_packing_label,
 )
 
 APP = {"X-SCC-App": "test-thermal-gate"}
@@ -303,6 +304,7 @@ class ThermalPdfTest(unittest.TestCase):
         self.assertIn("6-pack", text)
         self.assertIn("minis 8-pack", text)
         self.assertNotIn("more", text)
+        self.assertNotRegex(text, r"\d+ of \d+")
         self.assertNotIn(DISCLOSURE, text)
 
     def test_delivery_date_with_leading_zero(self):
@@ -317,7 +319,24 @@ class ThermalPdfTest(unittest.TestCase):
         self.assertIn("DELIVERY", text)
         self.assertIn("SAT, DEC 6, 2026", text)
 
-    def test_packing_overflow_marks_remaining_lines(self):
+    def test_short_order_is_one_label_without_page_marker(self):
+        slip = {
+            "name": "Ada",
+            "order_number": "SCC-SHORT",
+            "fulfillment": "Pickup",
+            "when": "Saturday",
+            "lines": ["1× Brown Butter Chocolate Chip"],
+        }
+        pages = _pages(build_labels_pdf({}, order_slips=[slip]))
+        self.assertEqual(len(pages), 1)
+        text = _text(pages[0])
+        self.assertIn("ADA", text)
+        self.assertIn("SCC-SHORT", text)
+        self.assertIn("PICKUP", text)
+        self.assertIn("1× Brown Butter Chocolate Chip", text)
+        self.assertNotRegex(text, r"\d+ of \d+")
+
+    def test_long_order_continues_across_labels(self):
         lines = [f"{i}× Brown Butter Chocolate Chip" for i in range(1, 16)]
         slip = {
             "name": "Pat Overflow",
@@ -326,13 +345,108 @@ class ThermalPdfTest(unittest.TestCase):
             "when": "Saturday",
             "lines": lines,
         }
-        text = _text(_pages(build_labels_pdf({}, order_slips=[slip]))[0])
-        self.assertIn("PAT OVERFLOW", text)
-        self.assertIn("SCC-OVERFLOW", text)
-        self.assertIn("1× Brown Butter Chocolate Chip", text)
-        self.assertIn("more", text)
-        self.assertIn("see order list", text)
-        self.assertNotIn("15× Brown Butter Chocolate Chip", text)
+        pdf = build_labels_pdf({"macadamia": 1}, order_slips=[slip])
+        pages = _pages(pdf)
+        self.assertGreaterEqual(len(pages), 3)
+        cookie = _text(pages[-1])
+        self.assertIn(DISCLOSURE, cookie)
+        self.assertIn("Macadamia White Chocolate", cookie)
+        packing = pages[:-1]
+        for page in packing:
+            _assert_thermal_page(self, page)
+            self.assertNotIn(DISCLOSURE, _text(page))
+        n = len(packing)
+        self.assertGreaterEqual(n, 2)
+        combined = " ".join(_text(page) for page in packing)
+        for index, page in enumerate(packing, start=1):
+            text = _text(page)
+            self.assertIn("PAT OVERFLOW", text)
+            self.assertIn("SCC-OVERFLOW", text)
+            self.assertIn(f"{index} of {n}", text)
+            self.assertNotIn("see order list", text)
+        for line in lines:
+            found = re.findall(r"(?<!\d)" + re.escape(line), combined)
+            self.assertEqual(found, [line], line)
+        recorder = _RecordingCanvas(io.BytesIO(), pagesize=(LABEL_W, LABEL_H))
+        self.assertEqual(draw_packing_label(recorder, slip), n)
+        drawn = []
+        for _font, size, text in recorder.ops:
+            self.assertGreaterEqual(size, 6)
+            self.assertGreaterEqual(size, 9)
+            drawn.append(text)
+        for index in range(1, n + 1):
+            self.assertIn(f"{index} of {n}", drawn)
+
+    def test_market_packing_label_shows_market_not_pickup(self):
+        slip = {
+            "name": "Market Pat",
+            "order_number": "SCC-MKT-1",
+            "fulfillment": "Market",
+            "market": "Triangle Farmers Market",
+            "when": "Sunday, December 06, 2026",
+            "lines": ["1× Brown Butter Chocolate Chip"],
+        }
+        pages = _pages(build_labels_pdf({}, order_slips=[slip]))
+        self.assertEqual(len(pages), 1)
+        _assert_thermal_page(self, pages[0])
+        text = _text(pages[0])
+        self.assertIn("MARKET PAT", text)
+        self.assertIn("SCC-MKT-1", text)
+        self.assertIn("MARKET", text)
+        self.assertIn("Triangle Farmers Market", text)
+        self.assertIn("SUN, DEC 6, 2026", text)
+        self.assertNotIn("PICKUP", text)
+        self.assertNotRegex(text, r"\d+ of \d+")
+
+    def test_stored_orders_map_market_pickup_and_delivery(self):
+        from app import _order_slip_payloads
+
+        slips = _order_slip_payloads([
+            {
+                "customer_name": "Market Pat",
+                "order_number": "SCC-MKT-1",
+                "fulfillment": "pickup",
+                "pickup_day": "sunday",
+                "pickup_date": "2026-12-06",
+                "notes": "MARKET PICKUP: Triangle Farmers Market, 10am-2pm. extra napkins",
+                "items": [],
+            },
+            {
+                "customer_name": "Date Only",
+                "order_number": "SCC-MKT-2",
+                "fulfillment": "pickup",
+                "pickup_day": "sunday",
+                "pickup_date": "2026-12-13",
+                "notes": "",
+                "items": [],
+            },
+            {
+                "customer_name": "Cottage Sam",
+                "order_number": "SCC-PU-1",
+                "fulfillment": "pickup",
+                "pickup_day": "sunday",
+                "pickup_date": "2026-12-27",
+                "notes": "gate code",
+                "items": [],
+            },
+            {
+                "customer_name": "Driver Dee",
+                "order_number": "SCC-DEL-1",
+                "fulfillment": "delivery",
+                "pickup_day": "saturday",
+                "pickup_date": "2026-12-12",
+                "notes": "MARKET PICKUP: Triangle Farmers Market, 10am-2pm",
+                "items": [],
+            },
+        ])
+        self.assertEqual(slips[0]["fulfillment"], "Market")
+        self.assertEqual(slips[0]["market"], "Triangle Farmers Market")
+        self.assertEqual(slips[1]["fulfillment"], "Market")
+        self.assertEqual(slips[1]["market"], "Triangle Farmers Market")
+        self.assertEqual(slips[2]["fulfillment"], "Pickup")
+        self.assertEqual(slips[2]["market"], "")
+        self.assertEqual(slips[3]["fulfillment"], "Delivery")
+        self.assertEqual(slips[3]["market"], "")
 
     def test_huge_customer_name_is_an_error(self):
         slip = {
@@ -457,7 +571,7 @@ class ThermalRouteTest(unittest.TestCase):
             "order_number": "SCC-ROUTE-1",
             "fulfillment": "pickup",
             "pickup_day": "sunday",
-            "pickup_date": "2026-12-20",
+            "pickup_date": "2026-12-27",
             "items": [{
                 "kind": "single",
                 "qty": 2,
@@ -481,11 +595,50 @@ class ThermalRouteTest(unittest.TestCase):
         self.assertIn("ROUTE CUSTOMER", packing)
         self.assertIn("SCC-ROUTE-1", packing)
         self.assertIn("PICKUP", packing)
-        self.assertIn("SUN, DEC 20, 2026", packing)
+        self.assertNotIn("MARKET", packing)
+        self.assertIn("SUN, DEC 27, 2026", packing)
         self.assertIn("White Miso Peanut Butter", packing)
         self.assertIn(DISCLOSURE, cookie)
         self.assertIn("Brown Butter Chocolate Chip Cookie", cookie)
         self.assertNotIn(DISCLOSURE, packing)
+
+    def test_route_market_order_says_market_not_pickup(self):
+        orders = [{
+            "customer_name": "Market Pat",
+            "order_number": "SCC-MKT-1",
+            "fulfillment": "pickup",
+            "pickup_day": "sunday",
+            "pickup_date": "2026-12-06",
+            "notes": "MARKET PICKUP: Triangle Farmers Market, 10am-2pm. extra napkins",
+            "items": [{
+                "kind": "single",
+                "qty": 1,
+                "name": "Brown Butter Chocolate Chip (individual)",
+                "cookie_id": "chocolate_chip",
+                "cookies_per_unit": 1,
+            }],
+        }]
+        with patch("app.list_orders", return_value=orders):
+            resp = self.client.get(
+                f"/admin/print/labels.pdf?batch={BATCH}"
+                "&qty_chocolate_chip=0&qty_macadamia=0&qty_salted_caramel=0"
+                "&qty_peanut_butter=0&qty_seasonal=0",
+                headers=APP,
+            )
+        self.assertEqual(resp.status_code, 200)
+        pages = _pages(resp.data)
+        self.assertEqual(len(pages), 1)
+        _assert_thermal_page(self, pages[0])
+        text = _text(pages[0])
+        self.assertIn("MARKET PAT", text)
+        self.assertIn("SCC-MKT-1", text)
+        self.assertIn("MARKET", text)
+        self.assertIn("Triangle Farmers Market", text)
+        self.assertIn("SUN, DEC 6, 2026", text)
+        self.assertIn("Brown Butter Chocolate Chip", text)
+        self.assertNotIn("PICKUP", text)
+        self.assertNotIn("extra napkins", text)
+        self.assertNotRegex(text, r"\d+ of \d+")
 
     def test_default_url_is_regular_one_count_without_weight(self):
         resp = self.client.get(
@@ -574,9 +727,10 @@ class ThermalRouteTest(unittest.TestCase):
             f"/admin/print/labels?batch={BATCH}",
             headers=APP,
         ).get_data(as_text=True)
-        self.assertIn('id="direct-print" hidden', html)
+        self.assertIn('id="regular-print"', html)
+        self.assertIn('id="mini-print"', html)
         self.assertIn(">Print</button>", html)
-        self.assertIn("Download 4×2 PDF", html)
+        self.assertIn(">Preview</button>", html)
         self.assertIn('id="printer-bar" hidden', html)
         self.assertIn("Test print", html)
         self.assertIn(">Change</button>", html)

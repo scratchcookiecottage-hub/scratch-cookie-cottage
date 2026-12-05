@@ -9,7 +9,9 @@ line, Contains (at least 7 pt, never dropped), ingredients when they fit
 (6 pt or larger, otherwise omitted), cross-contact, the DSHS id at 7 pt,
 and the cottage-food disclosure (at least 7 pt, never dropped). Nothing
 on a cookie label is smaller than 6 pt. Packing labels stay at or above
-9 pt and still raise ValueError instead of shrinking.
+9 pt. A long order continues on another packing label instead of dropping
+items or shrinking the type. A label that still cannot fit raises
+ValueError instead of shrinking.
 """
 
 from __future__ import annotations
@@ -57,8 +59,9 @@ TITLE_MIN_PT = 12.0
 DSHS_PT = 7.0
 
 # Packing label. The design study is guidance: big bold name and order
-# number, 9 pt or larger, no outer hairline. Items that do not fit are
-# marked "+N more" rather than set in smaller type.
+# number, 9 pt or larger, no outer hairline. Items that do not fit
+# continue on another label for the same order ("1 of 2"), still at
+# these sizes. Nothing on a packing label is smaller than 9 pt.
 PACK_MARGIN = 25
 PACK_RULE = 2
 PACK_QR_TARGET_PX = 150
@@ -626,34 +629,36 @@ def _pack_fit_error(name: str, why: str) -> None:
     )
 
 
-def _more_line(count: int) -> str:
-    noun = "line" if count == 1 else "lines"
-    return f"+{count} more {noun} — see order list"
+def _packing_meta(slip: dict) -> str:
+    """Fulfillment, market name, and date, in that order.
 
-
-def draw_packing_label(c: canvas.Canvas, slip: dict) -> None:
-    """One packing label: customer, order number, pickup or delivery, date, and items.
-
-    Fulfillment is printed as stored on the slip. Market orders are saved
-    as pickup (the market note is not on this label).
+    Fulfillment is printed as stored on the slip (Pickup, Delivery, or
+    Market). The market name is added when the slip has one.
     """
+    fulfillment = (slip.get("fulfillment") or "").strip()
+    market = (slip.get("market") or "").strip()
+    when = abbrev_when(slip.get("when") or "")
+    parts: list[str] = []
+    if fulfillment:
+        parts.append(fulfillment.upper())
+    if market and market.casefold() not in fulfillment.casefold():
+        parts.append(market)
+    if when:
+        parts.append(when)
+    return "  ·  ".join(parts)
+
+
+def _packing_context(slip: dict) -> dict:
     slip = slip or {}
     name = (slip.get("name") or "Customer").strip() or "Customer"
     display_name = name.upper()
     order_number = (slip.get("order_number") or "").strip()
-    fulfillment = (slip.get("fulfillment") or "").strip()
-    when = abbrev_when(slip.get("when") or "")
-    meta_parts = []
-    if fulfillment:
-        meta_parts.append(fulfillment.upper())
-    if when:
-        meta_parts.append(when)
-    meta = "  ·  ".join(meta_parts)
-    source_lines = [str(line).strip() for line in (slip.get("lines") or []) if str(line).strip()]
-
+    source_lines = [
+        str(line).strip() for line in (slip.get("lines") or []) if str(line).strip()
+    ]
     inner_l = PACK_MARGIN
     inner_r = W_PX - PACK_MARGIN
-    _logo_rects, logo_w, logo_h = _thermal_logo()
+    logo_rects, logo_w, logo_h = _thermal_logo()
     matrix: list[list[bool]] | None = None
     qr_px = 0
     module = QR_MODULE_PX
@@ -662,7 +667,62 @@ def draw_packing_label(c: canvas.Canvas, slip: dict) -> None:
         module = max(4, PACK_QR_TARGET_PX // len(matrix))
         qr_px = len(matrix) * module
     qr_x = inner_r - qr_px if matrix else inner_r
+    inner_w = inner_r - inner_l
+
+    def wrap_full(text: str) -> list[str]:
+        lines = _wrap(text.split(), FONT_B, PACK_ITEM_PT, lambda _i: inner_w)
+        for line in lines:
+            if _tw(line, FONT_B, PACK_ITEM_PT) > inner_w + 0.5:
+                _pack_fit_error(display_name, f"item {text!r} is wider than the label")
+        return lines or [""]
+
+    return {
+        "display_name": display_name,
+        "order_number": order_number,
+        "meta": _packing_meta(slip),
+        "groups": [wrap_full(line) for line in source_lines],
+        "inner_l": inner_l,
+        "inner_r": inner_r,
+        "inner_w": inner_w,
+        "logo_rects": logo_rects,
+        "logo_w": logo_w,
+        "logo_h": logo_h,
+        "matrix": matrix,
+        "module": module,
+        "qr_px": qr_px,
+        "qr_x": qr_x,
+        "item_lead": _lead(PACK_ITEM_PT, 1.2),
+        "item_limit": H_PX - PACK_MARGIN,
+    }
+
+
+def _header_blocks(ctx: dict, marker: str | None) -> list[tuple[str, float, float]]:
+    blocks: list[tuple[str, float, float]] = []
+    if BUSINESS_NAME:
+        blocks.append((BUSINESS_NAME.upper(), PACK_KICKER_PT, 1.12))
+    if ctx["order_number"]:
+        blocks.append((ctx["order_number"], PACK_ORDER_PT, 1.08))
+    if marker:
+        blocks.append((marker, PACK_META_PT, 1.1))
+    blocks.append((ctx["display_name"], PACK_NAME_PT, 1.06))
+    if ctx["meta"]:
+        blocks.append((ctx["meta"], PACK_META_PT, 1.1))
+    return blocks
+
+
+def _layout_packing_header(ctx: dict, marker: str | None) -> dict:
+    """Header ops plus the item band. marker is '1 of 2', or None."""
+    display_name = ctx["display_name"]
+    inner_l = ctx["inner_l"]
+    inner_r = ctx["inner_r"]
+    logo_h = ctx["logo_h"]
+    logo_w = ctx["logo_w"]
+    matrix = ctx["matrix"]
+    qr_px = ctx["qr_px"]
+    qr_x = ctx["qr_x"]
     gap = 12
+    item_lead = ctx["item_lead"]
+    item_limit = ctx["item_limit"]
 
     def avail_at(y_top: float) -> tuple[float, float]:
         x0 = float(inner_l)
@@ -673,18 +733,9 @@ def draw_packing_label(c: canvas.Canvas, slip: dict) -> None:
             right = qr_x - gap
         return x0, max(0.0, right - x0)
 
-    blocks: list[tuple[str, float, float]] = []
-    if BUSINESS_NAME:
-        blocks.append((BUSINESS_NAME.upper(), PACK_KICKER_PT, 1.12))
-    if order_number:
-        blocks.append((order_number, PACK_ORDER_PT, 1.08))
-    blocks.append((display_name, PACK_NAME_PT, 1.06))
-    if meta:
-        blocks.append((meta, PACK_META_PT, 1.1))
-
     ops: list[tuple] = []
     cur = float(PACK_MARGIN)
-    for text, size, lead_factor in blocks:
+    for text, size, lead_factor in _header_blocks(ctx, marker):
         words = text.split()
         lead = _lead(size, lead_factor)
         line = ""
@@ -714,64 +765,109 @@ def draw_packing_label(c: canvas.Canvas, slip: dict) -> None:
     header_bottom = max(cur, PACK_MARGIN + logo_h, PACK_MARGIN + qr_px)
     rule_y = header_bottom + 6
     item_top = rule_y + PACK_RULE + 8
-    item_lead = _lead(PACK_ITEM_PT, 1.2)
-    item_limit = H_PX - PACK_MARGIN
     if item_top + item_lead > item_limit:
         _pack_fit_error(display_name, "the name and order number use the whole label")
+    return {
+        "ops": ops,
+        "rule_y": rule_y,
+        "item_top": item_top,
+        "room": item_limit - item_top,
+    }
 
-    inner_w = inner_r - inner_l
 
-    def wrap_full(text: str) -> list[str]:
-        lines = _wrap(text.split(), FONT_B, PACK_ITEM_PT, lambda _i: inner_w)
-        for line in lines:
-            if _tw(line, FONT_B, PACK_ITEM_PT) > inner_w + 0.5:
-                _pack_fit_error(display_name, f"item {text!r} is wider than the label")
-        return lines or [""]
+def _groups_height(groups: list[list[str]], item_lead: float) -> float:
+    return sum(len(group) for group in groups) * item_lead
 
-    groups = [wrap_full(line) for line in source_lines]
-    room = item_limit - item_top
 
-    def height(visual_lines: int) -> float:
-        return visual_lines * item_lead
-
-    chosen = len(groups)
-    if groups and height(sum(len(group) for group in groups)) > room + 0.01:
-        chosen = len(groups)
-        while chosen >= 0:
-            remaining = len(groups) - chosen
-            visual = sum(len(group) for group in groups[:chosen])
-            if remaining:
-                visual += 1
-            if height(visual) <= room + 0.01:
+def _chunk_groups(
+    groups: list[list[str]], room: float, item_lead: float, name: str
+) -> list[list[list[str]]]:
+    """Split whole line items across pages. One item that cannot fit is an error."""
+    if not groups:
+        return [[]]
+    pages: list[list[list[str]]] = []
+    start = 0
+    total = len(groups)
+    while start < total:
+        visual = 0
+        end = start
+        while end < total:
+            nxt = visual + len(groups[end])
+            if nxt * item_lead <= room + 0.01:
+                visual = nxt
+                end += 1
+            else:
                 break
-            chosen -= 1
-        if chosen < 0:
-            _pack_fit_error(display_name, "the items do not fit")
+        if end == start:
+            _pack_fit_error(
+                name,
+                "an item does not fit on one packing label at the minimum type size",
+            )
+        pages.append(groups[start:end])
+        start = end
+    return pages
 
+
+def _paint_packing_page(c: canvas.Canvas, ctx: dict, laid: dict, groups: list) -> None:
+    inner_l = ctx["inner_l"]
     c.setFillColorRGB(0, 0, 0)
-    for rx, ry, rw, rh in _thermal_logo()[0]:
+    for rx, ry, rw, rh in ctx["logo_rects"]:
         _rect(c, inner_l + rx, PACK_MARGIN + ry, rw, rh)
-    if matrix is not None:
-        _draw_qr(c, matrix, qr_x, PACK_MARGIN, module)
-    for op in ops:
+    if ctx["matrix"] is not None:
+        _draw_qr(c, ctx["matrix"], ctx["qr_x"], PACK_MARGIN, ctx["module"])
+    for op in laid["ops"]:
         _, x, baseline, text, font, size = op
         _text(c, x, baseline, text, font, size)
-    _rect(c, inner_l, rule_y, inner_w, PACK_RULE)
-    y = item_top
-    for group in groups[:chosen]:
+    _rect(c, inner_l, laid["rule_y"], ctx["inner_w"], PACK_RULE)
+    y = laid["item_top"]
+    for group in groups:
         for line in group:
             _text(c, inner_l, y + PACK_ITEM_PT / PX * 0.86, line, FONT_B, PACK_ITEM_PT)
-            y += item_lead
-    remaining = len(groups) - chosen
-    if remaining:
-        _text(
-            c,
-            inner_l,
-            y + PACK_ITEM_PT / PX * 0.86,
-            _more_line(remaining),
-            FONT_B,
-            PACK_ITEM_PT,
-        )
+            y += ctx["item_lead"]
+
+
+def draw_packing_label(c: canvas.Canvas, slip: dict) -> int:
+    """Draw packing labels for one order. Returns how many pages were drawn.
+
+    The caller has already opened the first page. Further pages call showPage.
+    An order that fits is one label with no page marker. A longer order
+    continues on the next label, each marked "1 of 2", and each repeats the
+    customer name and order number. Type stays at the packing sizes (9 pt
+    and up). Fulfillment is printed as stored on the slip: Pickup, Delivery,
+    or Market, plus the market name when the slip has one.
+    """
+    ctx = _packing_context(slip)
+    groups = ctx["groups"]
+    lead = ctx["item_lead"]
+    plain = _layout_packing_header(ctx, None)
+    if _groups_height(groups, lead) <= plain["room"] + 0.01:
+        _paint_packing_page(c, ctx, plain, groups)
+        return 1
+
+    probe = _layout_packing_header(ctx, "1 of 2")
+    chunks = _chunk_groups(groups, probe["room"], lead, ctx["display_name"])
+    total = len(chunks)
+    if total < 2:
+        _pack_fit_error(ctx["display_name"], "the items do not fit on a packing label")
+    widest = _layout_packing_header(ctx, f"{total} of {total}")
+    if widest["room"] + 0.01 < probe["room"]:
+        chunks = _chunk_groups(groups, widest["room"], lead, ctx["display_name"])
+        total = len(chunks)
+        if total < 2:
+            _pack_fit_error(
+                ctx["display_name"], "the items do not fit on a packing label"
+            )
+    for index, chunk in enumerate(chunks, start=1):
+        if index > 1:
+            c.showPage()
+        laid = _layout_packing_header(ctx, f"{index} of {total}")
+        if _groups_height(chunk, lead) > laid["room"] + 0.01:
+            _pack_fit_error(
+                ctx["display_name"],
+                "a continuation label cannot hold its items",
+            )
+        _paint_packing_page(c, ctx, laid, chunk)
+    return total
 
 
 def new_thermal_canvas(dest, title: str) -> canvas.Canvas:
@@ -810,11 +906,12 @@ def build_labels_pdf(
     size=None,
     count=None,
 ) -> bytes:
-    """Packing labels first (one page each), then cookie labels (one page each).
+    """Packing labels first, then cookie labels (one page each).
 
-    Paid-order slips come first, then the cookie labels. Labels are not
-    interleaved per order. size and count apply to cookie labels only.
-    With no size or count, cookie labels read Regular, 1 ct.
+    Paid-order slips come first, then the cookie labels. An order that does
+    not fit continues on the next packing label ("1 of 2") before the next
+    order. Labels are not interleaved per order. size and count apply to
+    cookie labels only. With no size or count, cookie labels read Regular, 1 ct.
     """
     extra_flavors = extra_flavors or {}
     order_slips = order_slips or []
