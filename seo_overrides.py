@@ -110,9 +110,9 @@ HERO_ALT: dict[str, str] = {
 # keeps height:auto so nothing is stretched. Re-check if a file is replaced with
 # a different crop.
 HERO_DIMS: dict[str, tuple[int, int]] = {
-    "white-miso-peanut-butter-cookie-austin.jpg": (3072, 4080),
-    "fresh-cookie-delivery-austin.jpg": (3072, 4080),
-    "cottage-kitchen-mise-en-place.jpg": (3072, 4080),
+    "white-miso-peanut-butter-cookie-austin.jpg": (904, 1200),
+    "fresh-cookie-delivery-austin.jpg": (904, 1200),
+    "cottage-kitchen-mise-en-place.jpg": (904, 1200),
     "austin-cookie-gift-box-macadamia.jpg": (1168, 880),
     "corporate-cookies-austin.jpg": (1168, 880),
     "scratch-cookie-cottage-mini-chocolate-chunk-cookies.jpg": (1600, 1541),
