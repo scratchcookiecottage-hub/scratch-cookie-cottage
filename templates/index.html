@@ -38,6 +38,7 @@
   <p class="lead">
     ${{ '%.2f'|format(price_individual / 100) }} each
     · Build-your-own 6-pack ${{ '%.2f'|format(price_six_pack / 100) }}
+    · Minis Pack ${{ '%.2f'|format(price_minis_pack / 100) }}
   </p>
 
   <div class="cookie-grid">
@@ -128,6 +129,8 @@
     <p><strong>Individual cookies</strong> — {{ price_individual | money }} each</p>
     <p><strong>Build-your-own 6-pack</strong> (half dozen) — {{ price_six_pack | money }}</p>
     <p>Mix any of our flavors in your 6-pack.</p>
+    <p><strong>Minis Pack</strong> — {{ price_minis_pack | money }}</p>
+    <p>Each pack is {{ minis_per_pack }} mini cookies of a single flavor.</p>
     {% if sunday_pickup_enabled %}
     <p>Weekend local delivery is available for orders of {{ delivery_min | money }} or more, within our delivery ZIP area.{% if market_dates_active %} Market Sundays are pickup only.{% endif %}</p>
     {% else %}

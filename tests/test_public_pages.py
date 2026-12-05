@@ -261,6 +261,30 @@ class MinisPackTest(unittest.TestCase):
         ):
             self.assertIn(name, minis_order)
 
+    def test_home_shows_minis_pack_price_in_cookies_line_and_pricing(self):
+        from app import app, money
+        from config import Config
+
+        app.config["TESTING"] = True
+        client = app.test_client()
+        html = client.get("/").get_data(as_text=True)
+        each = f"${Config.PRICE_INDIVIDUAL_CENTS / 100:.2f}"
+        six = f"${Config.PRICE_SIX_PACK_CENTS / 100:.2f}"
+        minis = money(Config.PRICE_MINIS_PACK_CENTS)
+
+        cookies = html[html.index("Our Cookies"):html.index("How Pre-Ordering Works")]
+        self.assertIn(f"{each} each", cookies)
+        self.assertIn(f"Build-your-own 6-pack {six}", cookies)
+        self.assertIn(f"Minis Pack {minis}", cookies)
+
+        pricing = html[html.index("<h2>Pricing</h2>"):]
+        pricing = pricing[: pricing.index("</div>")]
+        self.assertIn(f"<strong>Minis Pack</strong> — {minis}", pricing)
+        self.assertIn(
+            f"Each pack is {Config.MINIS_PER_PACK} mini cookies of a single flavor.",
+            pricing,
+        )
+
     def test_minis_photos_return_when_the_flag_is_on(self):
         from app import app
         from config import Config
