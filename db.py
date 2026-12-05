@@ -2,10 +2,17 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
 from config import Config
+from order_window import effective_batch_week
+
+# Statuses the kitchen can set. Terminal ones are done: they stay in the
+# database, but they are not part of the working list, the bake counts, or
+# packing labels unless the admin asks to see cleared orders.
+ORDER_STATUSES = ("new", "confirmed", "baked", "picked_up", "delivered", "cancelled")
+TERMINAL_STATUSES = ("picked_up", "delivered", "cancelled")
 
 SEASONAL_ID = "seasonal"
 SEASONAL_UPLOAD_REL = "images/seasonal"
@@ -58,7 +65,8 @@ def init_db() -> None:
                 payment_status TEXT NOT NULL,
                 stripe_session_id TEXT,
                 batch_week TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'new'
+                status TEXT NOT NULL DEFAULT 'new',
+                cleared_at TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_orders_batch ON orders(batch_week);
             CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
@@ -73,6 +81,10 @@ def init_db() -> None:
             conn.execute("ALTER TABLE orders ADD COLUMN pickup_day TEXT")
         if "pickup_date" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN pickup_date TEXT")
+        # Nullable stamp. NULL means the order is not cleared. Existing rows
+        # are left untouched; nothing is deleted.
+        if "cleared_at" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN cleared_at TEXT")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS push_tokens (
@@ -216,37 +228,143 @@ def get_order_by_stripe_session(session_id: str) -> Optional[dict]:
     return _row_to_order(row) if row else None
 
 
+def _batch_date_window(batch_week: str) -> Optional[tuple[str, str]]:
+    """Inclusive Friday–Sunday ISO dates for a Monday batch key, or None."""
+    try:
+        monday = date.fromisoformat(batch_week)
+    except ValueError:
+        return None
+    friday = monday + timedelta(days=4)
+    sunday = monday + timedelta(days=6)
+    return friday.isoformat(), sunday.isoformat()
+
+
 def list_orders(
     batch_week: Optional[str] = None,
     paid_only: bool = True,
+    *,
+    include_finished: bool = False,
+    include_cleared: bool = False,
 ) -> list[dict]:
     """
-    Orders for the admin bake sheet and pick list.
-    Unpaid / failed / abandoned checkouts are excluded so they are not baked.
+    Orders for the admin bake sheet, pick list, and packing labels.
+
+    Unpaid / failed / abandoned checkouts are excluded when paid_only is
+    set, so they are not baked. Picked up, delivered, and cancelled orders
+    are excluded unless include_finished is set: a finished order is not
+    baked again and does not get another packing label. Cleared orders
+    (cleared_at set) stay excluded unless include_cleared is set.
+
+    When batch_week is set, membership follows the pickup date, not only
+    the stored batch_week column. An earlier pickup cannot appear in a
+    later week because that column is stale. The "Friday / earlier orders"
+    count is just the open Friday rows inside this result; it does not
+    pull other weeks in.
     """
+    window = _batch_date_window(batch_week) if batch_week else None
     with get_db() as conn:
         sql = "SELECT * FROM orders WHERE 1=1"
         params: list[Any] = []
         if batch_week:
-            sql += " AND batch_week = ?"
-            params.append(batch_week)
+            # Stored key, or a pickup date that falls on this week's
+            # Friday–Sunday. Python below keeps only the effective week,
+            # so a stored key from another week does not leak in.
+            if window:
+                sql += (
+                    " AND (batch_week = ?"
+                    " OR (substr(COALESCE(pickup_date, ''), 1, 10) >= ?"
+                    " AND substr(COALESCE(pickup_date, ''), 1, 10) <= ?))"
+                )
+                params.extend([batch_week, window[0], window[1]])
+            else:
+                sql += " AND batch_week = ?"
+                params.append(batch_week)
         if paid_only:
-            sql += " AND payment_status = 'paid' AND status != 'cancelled'"
-        sql += " ORDER BY COALESCE(NULLIF(pickup_date, ''), '9999-99-99') ASC, CASE pickup_day WHEN 'friday' THEN 0 WHEN 'saturday' THEN 1 WHEN 'sunday' THEN 2 ELSE 3 END, created_at ASC"
+            sql += " AND payment_status = 'paid'"
+        if not include_finished:
+            sql += " AND status NOT IN ('picked_up', 'delivered', 'cancelled')"
+        if not include_cleared:
+            sql += " AND (cleared_at IS NULL OR cleared_at = '')"
+        sql += (
+            " ORDER BY COALESCE(NULLIF(pickup_date, ''), '9999-99-99') ASC,"
+            " CASE pickup_day WHEN 'friday' THEN 0 WHEN 'saturday' THEN 1"
+            " WHEN 'sunday' THEN 2 ELSE 3 END, created_at ASC"
+        )
         rows = conn.execute(sql, params).fetchall()
-    return [_row_to_order(r) for r in rows]
+    orders = [_row_to_order(r) for r in rows]
+    if not batch_week:
+        return orders
+    return [
+        order
+        for order in orders
+        if effective_batch_week(order.get("batch_week") or "", order.get("pickup_date") or "")
+        == batch_week
+    ]
 
 
 def list_batch_weeks() -> list[str]:
+    """Paid weeks, using each order's pickup date when it has one.
+
+    Finished orders still mark their week so it can be opened and shown.
+    Cancelled orders do not.
+    """
     with get_db() as conn:
         rows = conn.execute(
             """
-            SELECT DISTINCT batch_week FROM orders
+            SELECT batch_week, pickup_date FROM orders
             WHERE payment_status = 'paid' AND status != 'cancelled'
-            ORDER BY batch_week DESC
             """
         ).fetchall()
-    return [r["batch_week"] for r in rows]
+    weeks = {
+        effective_batch_week(r["batch_week"], r["pickup_date"] or "")
+        for r in rows
+    }
+    weeks.discard("")
+    return sorted(weeks, reverse=True)
+
+
+def clear_finished_orders(batch_week: str) -> int:
+    """Stamp cleared_at on terminal orders in this batch. Rows stay."""
+    now = datetime.now(timezone.utc).isoformat()
+    targets = [
+        order["id"]
+        for order in list_orders(
+            batch_week=batch_week, include_finished=True, include_cleared=True
+        )
+        if (order.get("status") or "") in TERMINAL_STATUSES
+        and not (order.get("cleared_at") or "").strip()
+    ]
+    if not targets:
+        return 0
+    with get_db() as conn:
+        conn.executemany(
+            """
+            UPDATE orders
+            SET cleared_at = ?
+            WHERE id = ? AND (cleared_at IS NULL OR cleared_at = '')
+            """,
+            [(now, order_id) for order_id in targets],
+        )
+    return len(targets)
+
+
+def restore_cleared_orders(batch_week: str) -> int:
+    """Remove the cleared stamp for this batch. Rows stay."""
+    targets = [
+        order["id"]
+        for order in list_orders(
+            batch_week=batch_week, include_finished=True, include_cleared=True
+        )
+        if (order.get("cleared_at") or "").strip()
+    ]
+    if not targets:
+        return 0
+    with get_db() as conn:
+        conn.executemany(
+            "UPDATE orders SET cleared_at = NULL WHERE id = ?",
+            [(order_id,) for order_id in targets],
+        )
+    return len(targets)
 
 
 def save_push_token(token: str) -> None:
