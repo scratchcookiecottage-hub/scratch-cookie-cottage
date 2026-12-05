@@ -46,6 +46,15 @@ class PublicPagesTest(unittest.TestCase):
         self.assertEqual(sitemap.status_code, 200)
         self.assertIn(b"/blog", sitemap.data)
 
+    def test_google_site_verification_on_home(self):
+        resp = self.client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn(
+            '<meta name="google-site-verification" content="WNjayHNHv3F1ywjCQP1N1arwrVLR1nvqAfTf6etxXr8" />',
+            html,
+        )
+
     def test_nav_and_tagline_on_home(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertNotIn("From Scratch. From the Cottage.", html)
