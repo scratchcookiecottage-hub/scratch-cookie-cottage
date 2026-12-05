@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ business_name }}{% endblock %}
-{% block meta %}
-  <meta name="description" content="Handcrafted cookies in Austin, Texas. ${{ '%.2f'|format(price_individual / 100) }} each, or a build-your-own 6-pack for ${{ '%.2f'|format(price_six_pack / 100) }}. {{ fulfillment_phrase }}.">
+{% set seo_description = "Small-batch, from-scratch cookies baked in a cottage kitchen in Austin and West Lake Hills, TX. $" ~ ('%.2f'|format(price_individual / 100)) ~ " each or a six-pack for $" ~ ('%.2f'|format(price_six_pack / 100)) ~ ". Order online." %}
+{% block title %}Small-Batch Cookies in Austin, TX | {{ business_name }}{% endblock %}
+{% block head %}
+  <script type="application/ld+json">{{ product_ld | tojson }}</script>
 {% endblock %}
 {% block content %}
   <section class="hero">
@@ -32,7 +33,7 @@
     <li>Fresh weekly</li>
   </ul>
 
-  <h1 class="visually-hidden">Our Cookies</h1>
+  <h1 class="visually-hidden">Scratch Cookie Cottage: small-batch cookies in Austin and West Lake Hills, TX</h1>
   <h2 class="section-title">Our Cookies</h2>
   <p class="lead">
     ${{ '%.2f'|format(price_individual / 100) }} each
@@ -133,6 +134,18 @@
     <p>Saturday local delivery is available for orders of {{ delivery_min | money }} or more, within our delivery ZIP area.</p>
     {% endif %}
   </div>
+
+  {% if featured_posts %}
+  <section class="panel home-notes" aria-labelledby="home-notes-title">
+    <h2 id="home-notes-title">From the cottage kitchen</h2>
+    <ul class="home-notes-list">
+      {% for p in featured_posts %}
+      <li><a href="{{ url_for('blog_post', slug=p.slug) }}">{{ p.title }}</a></li>
+      {% endfor %}
+    </ul>
+    <p><a class="text-link" href="{{ url_for('blog_index') }}">More kitchen notes</a></p>
+  </section>
+  {% endif %}
 
   <div class="btn-row">
     <a class="btn" href="{{ url_for('order') }}">Order Cookies</a>

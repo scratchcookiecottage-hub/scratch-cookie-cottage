@@ -6,19 +6,19 @@
   <meta name="google-site-verification" content="WNjayHNHv3F1ywjCQP1N1arwrVLR1nvqAfTf6etxXr8" />
   <title>{% block title %}{{ business_name }}{% endblock %}</title>
   {% block meta %}
-  <meta name="description" content="Small-batch cookies from Scratch Cookie Cottage in Austin, Texas. {{ fulfillment_phrase }}.">
+  <meta name="description" content="{{ seo_description | default('Small-batch cookies from Scratch Cookie Cottage in Austin, Texas. ' ~ fulfillment_phrase ~ '.', true) }}">
   {% endblock %}
   <link rel="canonical" href="{{ public_base_url }}{{ request.path }}">
   {% block og %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{{ business_name }}">
   <meta property="og:title" content="{{ self.title() }}">
-  <meta property="og:description" content="Small-batch, from-scratch cookies in Austin, Texas.">
+  <meta property="og:description" content="{{ seo_description | default('Small-batch, from-scratch cookies in Austin, Texas.', true) }}">
   <meta property="og:url" content="{{ public_base_url }}{{ request.path }}">
   <meta property="og:image" content="{{ og_image }}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ self.title() }}">
-  <meta name="twitter:description" content="Small-batch cookies in Austin, Texas.">
+  <meta name="twitter:description" content="{{ seo_description | default('Small-batch cookies in Austin, Texas.', true) }}">
   <meta name="twitter:image" content="{{ og_image }}">
   {% endblock %}
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
@@ -28,6 +28,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Pacifico&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <script type="application/ld+json">{{ ld_json | tojson }}</script>
+  {% if request.endpoint == 'index' %}
+  <script type="application/ld+json">{{ website_ld | tojson }}</script>
+  {% endif %}
+  {% if faq_ld %}
+  <script type="application/ld+json">{{ faq_ld | tojson }}</script>
+  {% endif %}
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -65,6 +71,7 @@
 
     <main id="main">
       {% block content %}{% endblock %}
+      {% if page_faq %}{% include "_faq.html" %}{% endif %}
     </main>
 
     {% if request.endpoint and not request.endpoint.startswith('admin') %}

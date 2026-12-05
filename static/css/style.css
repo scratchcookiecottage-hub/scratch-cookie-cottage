@@ -1212,3 +1212,37 @@ h3.script { font-size: 1.45rem; margin: 0 0 10px; }
   }
   .blog-card-photo img { height: 100%; min-height: 180px; object-fit: cover; object-position: center; }
 }
+
+/* SEO pass: internal-link blocks (home "From the cottage kitchen" + post "More from…") */
+.home-notes-list,
+.related-posts ul { margin: 0 0 12px; padding-left: 1.2em; }
+.home-notes-list li,
+.related-posts li { margin: 0 0 8px; }
+.related-posts {
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.related-posts h2 { font-size: 1.25rem; margin: 0 0 10px; }
+.blog-post .eyebrow a { text-decoration: none; }
+.form-section h2 {
+  font-family: var(--script);
+  font-size: 1.4rem;
+  margin: 0 0 16px;
+  text-align: left;
+  font-weight: 700;
+  letter-spacing: normal;
+  color: inherit;
+}
+.short-answer {
+  max-width: 640px;
+  margin: 12px auto 18px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--caramel, #C68B59);
+  background: #fbf5ec;
+  border-radius: 8px;
+}
+.faq { max-width: 720px; margin: 36px auto 12px; }
+.faq h2 { font-size: 1.4rem; margin: 0 0 10px; }
+.faq h3 { font-size: 1.05rem; margin: 16px 0 4px; }
+.faq p { margin: 0; }

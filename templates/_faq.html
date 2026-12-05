@@ -1,0 +1,7 @@
+<section class="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title">Quick answers</h2>
+  {% for question, answer in page_faq %}
+  <h3>{{ question }}</h3>
+  <p>{{ answer }}</p>
+  {% endfor %}
+</section>
