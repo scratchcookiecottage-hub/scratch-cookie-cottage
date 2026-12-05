@@ -3,7 +3,9 @@ title: "Brown Butter Chocolate Chip Cookies: Why Brown the Butter?"
 slug: brown-butter-chocolate-chip-cookies
 date: 2026-12-04
 description: Why brown butter makes chocolate chip cookies taste nutty and rich, what changes in the dough, and how our version is made in small batches in Austin.
-image: ""
+image: brown-butter-chocolate-chip-cookies-austin.jpg
+image_alt: "Plate of mini brown butter chocolate chip cookies topped with dark chocolate chunks and flaky sea salt"
+updated: 2026-12-04
 draft: false
 ---
 

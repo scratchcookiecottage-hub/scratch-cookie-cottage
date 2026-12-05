@@ -3,7 +3,9 @@ title: "Cookie Delivery in West Lake Hills and Austin"
 slug: cookie-delivery-west-lake-hills-austin
 date: 2026-12-04
 description: Where Scratch Cookie Cottage delivers cookies around West Lake Hills and Austin, the $20 delivery minimum, and how to order for the weekend.
-image: ""
+image: cookie-delivery-west-lake-hills-austin.jpg
+image_alt: "Box of assorted cookies with a Scratch Cookie Cottage sticker on the clear window"
+updated: 2026-12-04
 draft: false
 ---
 
