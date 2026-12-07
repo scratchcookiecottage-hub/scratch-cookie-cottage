@@ -125,15 +125,17 @@
       {% for cookie_id, cookie in catalog.items() %}
       <div class="qty-row">
         <label for="minis_{{ cookie_id }}">
-          {# Photos return when Config.SHOW_MINIS_PHOTOS is True. #}
-          {% if show_minis_photos and cookie.img_default %}
+          {# Photos show when Config.SHOW_MINIS_PHOTOS is True. Use the
+             flavor's dedicated minis photo, else its catalog image. #}
+          {% set minis_img = cookie.img_minis or cookie.img_default %}
+          {% if show_minis_photos and minis_img %}
           <img
             class="qty-thumb"
-            src="{% if cookie.img_default.startswith('http') %}{{ cookie.img_default }}{% else %}{{ url_for('static', filename=cookie.img_default) }}{% endif %}"
-            alt=""
+            src="{% if minis_img.startswith('http') %}{{ minis_img }}{% else %}{{ url_for('static', filename=minis_img) }}{% endif %}"
+            alt="{{ cookie.img_minis_alt or '' }}"
             width="48"
-            height="48"
-            aria-hidden="true"
+            height="48"{% if not cookie.img_minis_alt %}
+            aria-hidden="true"{% endif %}
           >
           {% endif %}
           <span>

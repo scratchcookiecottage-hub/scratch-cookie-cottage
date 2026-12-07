@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -19,16 +20,20 @@ from config import Config  # noqa: E402
 
 MAIN_PATH = ROOT / "static" / "images" / "chocolate_chip.jpg"
 HOVER_PATH = ROOT / "static" / "images" / "chocolate_chip_alt.jpg"
+# Dec 7, 2026: main and hover swapped. Main is the overhead plate shot;
+# hover is the angled plate shot that used to be the main image.
 MAIN_ALT = (
-    "Brown butter chocolate chip cookie with dark chocolate "
-    "pools and flaky sea salt on a white plate, Scratch Cookie "
-    "Cottage Austin"
-)
-HOVER_ALT = (
     "Overhead view of a brown butter chocolate chip cookie "
     "with dark chocolate pools and flaky sea salt on a white "
     "plate, Scratch Cookie Cottage Austin"
 )
+HOVER_ALT = (
+    "Brown butter chocolate chip cookie with dark chocolate "
+    "pools and flaky sea salt on a white plate, Scratch Cookie "
+    "Cottage Austin"
+)
+MAIN_MD5 = "40796738096744461431232a4ffed788"  # cc-single-overhead-web.jpg
+HOVER_MD5 = "4b0895ccd1a2984f351ce3fceb9d4fb9"  # previous main (angled)
 
 
 class BrownButterPhotosTest(unittest.TestCase):
@@ -39,15 +44,28 @@ class BrownButterPhotosTest(unittest.TestCase):
         app.config["TESTING"] = True
         cls.client = app.test_client()
 
-    def test_web_images_are_square_1200_jpegs(self):
-        for path in (MAIN_PATH, HOVER_PATH):
+    def test_web_images_are_jpegs_within_web_limits(self):
+        # Main: Dec 7 overhead plate shot, portrait 3:4, used as supplied.
+        # Hover: the angled plate shot, square 1200x1200.
+        expected = {
+            MAIN_PATH: ((1205, 1600), 400_000, MAIN_MD5),
+            HOVER_PATH: ((1200, 1200), 280_000, HOVER_MD5),
+        }
+        for path, (size, max_bytes, md5) in expected.items():
             with self.subTest(path=path.name):
                 self.assertTrue(path.is_file(), path)
                 with Image.open(path) as im:
                     self.assertEqual(im.format, "JPEG")
-                    self.assertEqual(im.size, (1200, 1200))
+                    self.assertEqual(im.size, size)
                     self.assertEqual(im.mode, "RGB")
-                self.assertLessEqual(path.stat().st_size, 280_000)
+                self.assertLessEqual(path.stat().st_size, max_bytes)
+                digest = hashlib.md5(path.read_bytes()).hexdigest()
+                self.assertEqual(digest, md5)
+
+    def test_main_and_hover_are_different_images(self):
+        main = hashlib.md5(MAIN_PATH.read_bytes()).hexdigest()
+        hover = hashlib.md5(HOVER_PATH.read_bytes()).hexdigest()
+        self.assertNotEqual(main, hover)
 
     def test_home_renders_both_photos_and_descriptive_alts(self):
         resp = self.client.get("/")

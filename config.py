@@ -92,9 +92,11 @@ class Config:
     PRICE_MINIS_PACK_CENTS = _int("PRICE_MINIS_PACK_CENTS", 1000)  # $10.00
     # Mini cookies in one pack. One flavor per pack — customers do not mix flavors.
     MINIS_PER_PACK = 8
-    # Flavor photos on the Minis Packs cards and the order-form rows.
-    # Set this to True to show each flavor's catalog image again.
-    SHOW_MINIS_PHOTOS = False
+    # Flavor photos on the Minis Packs order-form rows. Each flavor shows its
+    # dedicated minis photo (img_minis in cookie_catalog), or its catalog
+    # image when it has none. Hard-coded here: no environment variable
+    # overrides it.
+    SHOW_MINIS_PHOTOS = True
     DELIVERY_FEE_CENTS = _int("DELIVERY_FEE_CENTS", 0)
     DELIVERY_MIN_CENTS = _int("DELIVERY_MIN_CENTS", 2000)  # $20.00 cookie subtotal
     # Local delivery: zips about 20 minutes from 78746 (West Lake Hills).
@@ -347,15 +349,22 @@ class Config:
                 "description": "Rich, nutty brown butter with classic chocolate chips. Soft centers, golden edges.",
                 "img_default": "images/chocolate_chip.jpg",
                 "img_hover": "images/chocolate_chip_alt.jpg",
-                "img_alt": (
-                    "Brown butter chocolate chip cookie with dark chocolate "
-                    "pools and flaky sea salt on a white plate, Scratch Cookie "
-                    "Cottage Austin"
+                "img_minis": "images/minis/cc.jpg",
+                "img_minis_alt": (
+                    "Overhead view of mini brown butter chocolate chip "
+                    "cookies with large dark chocolate chunks and flaky sea "
+                    "salt piled on a white plate, Scratch Cookie Cottage "
+                    "Austin"
                 ),
-                "img_hover_alt": (
+                "img_alt": (
                     "Overhead view of a brown butter chocolate chip cookie "
                     "with dark chocolate pools and flaky sea salt on a white "
                     "plate, Scratch Cookie Cottage Austin"
+                ),
+                "img_hover_alt": (
+                    "Brown butter chocolate chip cookie with dark chocolate "
+                    "pools and flaky sea salt on a white plate, Scratch Cookie "
+                    "Cottage Austin"
                 ),
             },
             "macadamia": {
@@ -363,17 +372,47 @@ class Config:
                 "description": "Buttery macadamia nuts and smooth white chocolate in every bite.",
                 "img_default": "images/macadamia.jpg",
                 "img_hover": "images/macadamia_alt.jpg",
+                "img_minis": "images/minis/macadamia.jpg",
+                "img_minis_alt": (
+                    "Overhead view of mini macadamia white chocolate cookies "
+                    "with macadamia nuts, white chocolate chunks, and flaky "
+                    "sea salt piled on a white plate, Scratch Cookie Cottage "
+                    "Austin"
+                ),
             },
             "salted_caramel": {
                 "name": "Salted Caramel Chocolate Pecan",
                 "description": "Gooey caramel, chocolate, and toasted pecans with a kiss of sea salt.",
                 "img_default": "images/salted_caramel.jpg",
                 "img_hover": "images/salted_caramel_alt.jpg",
+                "img_minis": "images/minis/salted_caramel.jpg",
+                "img_minis_alt": (
+                    "Overhead view of mini salted caramel chocolate pecan "
+                    "cookies with dark chocolate chunks, chopped pecans, and "
+                    "flaky sea salt piled on a white plate, Scratch Cookie "
+                    "Cottage Austin"
+                ),
             },
             "peanut_butter": {
                 "name": "White Miso Peanut Butter",
                 "description": "Creamy peanut butter with a gentle savory depth from white miso.",
                 "img_default": "images/peanut_butter.jpg",
                 "img_hover": "images/peanut_butter_alt.jpg",
+                "img_minis": "images/minis/peanut_butter.jpg",
+                "img_minis_alt": (
+                    "Overhead view of mini white miso peanut butter cookies "
+                    "with fork-pressed tops and flaky sea salt on a white "
+                    "plate, Scratch Cookie Cottage Austin"
+                ),
+                "img_alt": (
+                    "White miso peanut butter cookie with a cracked top and "
+                    "flaky sea salt on a white plate, Scratch Cookie Cottage "
+                    "Austin"
+                ),
+                "img_hover_alt": (
+                    "Overhead view of a white miso peanut butter cookie with "
+                    "a cracked top and flaky sea salt on a white plate, "
+                    "Scratch Cookie Cottage Austin"
+                ),
             },
         }
