@@ -222,6 +222,7 @@ class MinisPackTest(unittest.TestCase):
 
     def test_home_hides_minis_and_order_lists_every_flavor(self):
         from app import app
+        from config import Config
 
         app.config["TESTING"] = True
         client = app.test_client()
@@ -251,8 +252,16 @@ class MinisPackTest(unittest.TestCase):
         self.assertIn("No mixing", order)
         self.assertIn("Minis Packs", order)
         minis_order = order[order.index('id="minis-packs"'):order.index("Your info")]
-        self.assertNotIn("qty-thumb", minis_order)
-        self.assertNotIn("<img", minis_order)
+        # Photos are hidden only while the flag is off (on since Dec 7, 2026).
+        previous = Config.SHOW_MINIS_PHOTOS
+        Config.SHOW_MINIS_PHOTOS = False
+        try:
+            order_off = client.get("/order").get_data(as_text=True)
+        finally:
+            Config.SHOW_MINIS_PHOTOS = previous
+        minis_off = order_off[order_off.index('id="minis-packs"'):order_off.index("Your info")]
+        self.assertNotIn("qty-thumb", minis_off)
+        self.assertNotIn("<img", minis_off)
         for name in (
             "Brown Butter Chocolate Chip",
             "Macadamia White Chocolate",
@@ -301,7 +310,7 @@ class MinisPackTest(unittest.TestCase):
             order = client.get("/order").get_data(as_text=True)
             minis_order = order[order.index('id="minis-packs"'):order.index("Your info")]
             self.assertIn("qty-thumb", minis_order)
-            self.assertIn("images/chocolate_chip.jpg", minis_order)
+            self.assertIn("images/minis/cc.jpg", minis_order)
         finally:
             Config.SHOW_MINIS_PHOTOS = previous
 
