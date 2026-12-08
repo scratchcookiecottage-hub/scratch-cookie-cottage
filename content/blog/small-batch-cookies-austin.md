@@ -25,7 +25,7 @@ Same-weekend orders close Wednesday at 11:59 p.m. Central. You pick weekend cott
 
 It also explains why we are not a same-day cookie chain. Freshness is the point. If you need timing details, read [Fresh Cookie Delivery in Austin](/blog/fresh-cookie-delivery-austin).
 
-![White miso peanut butter cookie from a small Austin cottage bakery](white-miso-peanut-butter-cookie-austin.jpg)
+![White miso peanut butter cookie with a cracked top and flaky sea salt on a white plate, Scratch Cookie Cottage Austin](white-miso-peanut-butter-cookie-austin.jpg)
 
 ## Why Texture Benefits From a Smaller Scale
 

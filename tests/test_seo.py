@@ -181,8 +181,12 @@ class SeoTest(unittest.TestCase):
 
     def test_post_hero_alt_is_descriptive_not_the_title(self):
         html = self.get("/blog/what-does-miso-do-in-cookies")
-        self.assertIn('alt="White miso peanut butter cookie topped with chopped peanuts', html)
-        self.assertIn('width="904" height="1200"', html)
+        self.assertIn(
+            'alt="White miso peanut butter cookie with a cracked top and flaky '
+            'sea salt on a white plate, Scratch Cookie Cottage Austin"',
+            html,
+        )
+        self.assertIn('width="1205" height="1600"', html)
 
     def test_internal_links(self):
         html = self.get("/blog/what-does-miso-do-in-cookies")

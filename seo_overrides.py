@@ -83,12 +83,12 @@ POST_SEO: dict[str, dict[str, str]] = {
 # Front matter `image_alt` wins over this; this wins over the post title.
 HERO_ALT: dict[str, str] = {
     "white-miso-peanut-butter-cookie-austin.jpg": (
-        "White miso peanut butter cookie topped with chopped peanuts and sea salt "
-        "flakes on parchment paper"
+        "White miso peanut butter cookie with a cracked top and flaky sea salt "
+        "on a white plate, Scratch Cookie Cottage Austin"
     ),
     "fresh-cookie-delivery-austin.jpg": (
-        "White miso peanut butter cookie topped with chopped peanuts and sea salt "
-        "flakes on parchment paper"
+        "White miso peanut butter cookie with a cracked top and flaky sea salt "
+        "on a white plate, Scratch Cookie Cottage Austin"
     ),
     "cottage-kitchen-mise-en-place.jpg": (
         "Cottage kitchen mise-en-place with glass mixing bowls, digital scale, "
@@ -110,8 +110,8 @@ HERO_ALT: dict[str, str] = {
 # keeps height:auto so nothing is stretched. Re-check if a file is replaced with
 # a different crop.
 HERO_DIMS: dict[str, tuple[int, int]] = {
-    "white-miso-peanut-butter-cookie-austin.jpg": (904, 1200),
-    "fresh-cookie-delivery-austin.jpg": (904, 1200),
+    "white-miso-peanut-butter-cookie-austin.jpg": (1205, 1600),
+    "fresh-cookie-delivery-austin.jpg": (1205, 1600),
     "cottage-kitchen-mise-en-place.jpg": (904, 1200),
     "austin-cookie-gift-box-macadamia.jpg": (1168, 880),
     "corporate-cookies-austin.jpg": (1168, 880),
@@ -119,7 +119,7 @@ HERO_DIMS: dict[str, tuple[int, int]] = {
     "brown-butter-chocolate-chip-cookies-austin.jpg": (1600, 900),
     "cookie-delivery-west-lake-hills-austin.jpg": (1600, 900),
     "holiday-cookie-gifts-austin.jpg": (1600, 900),
-    "how-to-keep-cookies-fresh-austin.jpg": (1600, 900),
+    "how-to-keep-cookies-fresh-austin.jpg": (1000, 562),
     "salted-caramel-chocolate-pecan-cookies-austin.jpg": (1600, 1067),
 }
 
