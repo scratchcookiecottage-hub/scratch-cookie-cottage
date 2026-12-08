@@ -57,7 +57,9 @@
         {% endfor %}
       </div>
       {% else %}
-      <div class="cookie-photo{% if cookie.img_default and cookie.img_hover %} has-alt{% endif %}">
+      {# The hover/crossfade layer only when there is a different second photo. #}
+      {% set has_hover = cookie.img_default and cookie.img_hover and cookie.img_hover != cookie.img_default %}
+      <div class="cookie-photo{% if has_hover %} has-alt{% endif %}">
         {% if cookie.img_default %}
           <img
             class="img-default"
@@ -66,7 +68,7 @@
             width="400"
             height="210"
           >
-          {% if cookie.img_hover %}
+          {% if has_hover %}
             <img
               class="img-hover"
               src="{% if cookie.img_hover.startswith('http') %}{{ cookie.img_hover }}{% else %}{{ url_for('static', filename=cookie.img_hover) }}{% endif %}"

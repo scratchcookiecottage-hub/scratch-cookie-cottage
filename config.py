@@ -397,7 +397,6 @@ class Config:
                 "name": "White Miso Peanut Butter",
                 "description": "Creamy peanut butter with a gentle savory depth from white miso.",
                 "img_default": "images/peanut_butter.jpg",
-                "img_hover": "images/peanut_butter_alt.jpg",
                 "img_minis": "images/minis/peanut_butter.jpg",
                 "img_minis_alt": (
                     "Overhead view of mini white miso peanut butter cookies "
@@ -408,11 +407,6 @@ class Config:
                     "White miso peanut butter cookie with a cracked top and "
                     "flaky sea salt on a white plate, Scratch Cookie Cottage "
                     "Austin"
-                ),
-                "img_hover_alt": (
-                    "Overhead view of a white miso peanut butter cookie with "
-                    "a cracked top and flaky sea salt on a white plate, "
-                    "Scratch Cookie Cottage Austin"
                 ),
             },
         }

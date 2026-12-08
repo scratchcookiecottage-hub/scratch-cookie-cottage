@@ -23,11 +23,6 @@ WMPB_ALT = (
     "flaky sea salt on a white plate, Scratch Cookie Cottage "
     "Austin"
 )
-WMPB_HOVER_ALT = (
-    "Overhead view of a white miso peanut butter cookie with "
-    "a cracked top and flaky sea salt on a white plate, "
-    "Scratch Cookie Cottage Austin"
-)
 MINIS_PHOTOS = {
     "chocolate_chip": "images/minis/cc.jpg",
     "salted_caramel": "images/minis/salted_caramel.jpg",
@@ -67,7 +62,7 @@ class SitePhotosDec7Test(unittest.TestCase):
                 self.assertTrue((ROOT / "static" / path).is_file(), path)
 
     def test_new_images_are_web_sized_jpegs(self):
-        paths = [IMAGES / "peanut_butter.jpg", IMAGES / "peanut_butter_alt.jpg"]
+        paths = [IMAGES / "peanut_butter.jpg"]
         paths += [ROOT / "static" / p for p in MINIS_PHOTOS.values()]
         for path in paths:
             with self.subTest(path=path.name):
@@ -84,11 +79,9 @@ class SitePhotosDec7Test(unittest.TestCase):
             r'src="/static/images/peanut_butter\.jpg"\s+'
             r'alt="' + re.escape(WMPB_ALT) + r'"',
         )
-        self.assertRegex(
-            html,
-            r'src="/static/images/peanut_butter_alt\.jpg"\s+'
-            r'alt="' + re.escape(WMPB_HOVER_ALT) + r'"',
-        )
+        # Dec 7 evening: the PB hover (overhead shot) was dropped, so the PB
+        # card is a single static image.
+        self.assertNotIn("peanut_butter_alt.jpg", html)
 
     def test_order_minis_rows_use_dedicated_minis_photos_and_alts(self):
         self.assertTrue(Config.SHOW_MINIS_PHOTOS)

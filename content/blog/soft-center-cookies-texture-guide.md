@@ -39,7 +39,7 @@ Gooey caramel, chocolate, and toasted pecans—chewy and crunchy in the same coo
 
 Creamy peanut butter center with chopped peanuts and sea salt on top for a finish you can hear as well as taste.
 
-![White miso peanut butter cookie with crunchy peanut topping](white-miso-peanut-butter-cookie-austin.jpg)
+![White miso peanut butter cookie with a cracked top and flaky sea salt on a white plate, Scratch Cookie Cottage Austin](white-miso-peanut-butter-cookie-austin.jpg)
 
 ![Cookie scoops and tools that shape consistent texture](cottage-kitchen-mise-en-place.jpg)
 

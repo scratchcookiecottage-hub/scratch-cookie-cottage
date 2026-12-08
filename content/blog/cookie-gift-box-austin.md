@@ -55,7 +55,7 @@ Salted Caramel Chocolate Pecan layers gooey caramel, chocolate, toasted pecans, 
 
 White Miso Peanut Butter begins with creamy peanut butter and adds gentle savory depth. It is a good choice for someone who likes a familiar dessert with an unexpected edge. Curious about the miso? Read our guide: [What Does Miso Do in Cookies?](/blog/what-does-miso-do-in-cookies).
 
-![White miso peanut butter cookie topped with chopped peanuts and sea salt flakes on parchment paper](white-miso-peanut-butter-cookie-austin.jpg)
+![White miso peanut butter cookie with a cracked top and flaky sea salt on a white plate, Scratch Cookie Cottage Austin](white-miso-peanut-butter-cookie-austin.jpg)
 
 A varied box creates a small tasting experience. People can split cookies, compare favorites, and return for a second choice.
 

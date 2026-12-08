@@ -55,7 +55,7 @@ Send an inquiry when you need:
 
 Include the date, approximate quantity, preferred flavors, and whether you need pickup or delivery. We will follow up by email.
 
-![White miso peanut butter cookie for Austin office dessert trays](white-miso-peanut-butter-cookie-austin.jpg)
+![White miso peanut butter cookie with a cracked top and flaky sea salt on a white plate, Scratch Cookie Cottage Austin](white-miso-peanut-butter-cookie-austin.jpg)
 
 ## Flavor Mixes That Work for Offices
 

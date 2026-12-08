@@ -59,7 +59,7 @@ Our Build-Your-Own six-pack lets you choose the mix. A few combinations that wor
 
 For a smaller gift, a Minis Pack is $10 for 8 mini cookies of a single flavor, like the minis in holiday bags at the top of this post. For more ideas, read [How to Build a Cookie Gift Box for Any Occasion in Austin](/blog/cookie-gift-box-austin).
 
-![White Miso Peanut Butter cookie topped with chopped peanuts and sea salt](holiday-gifts-white-miso-peanut-butter-cookie.jpg)
+![White miso peanut butter cookie with a cracked top and flaky sea salt on a white plate, Scratch Cookie Cottage Austin](holiday-gifts-white-miso-peanut-butter-cookie.jpg)
 
 ## Timing Your Holiday Cookie Order
 
