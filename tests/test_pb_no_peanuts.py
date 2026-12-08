@@ -18,6 +18,10 @@ from config import Config  # noqa: E402
 IMAGES = ROOT / "static" / "images"
 # pb-single-web.jpg: single WMPB cookie with a cracked top and flaky salt only.
 NEW_PB_MD5 = "502484ae075e753da06287dab7dc82d5"
+# Dec 8, 2026: the PB product photo (static/images/peanut_butter.jpg) was
+# replaced with a tighter, brightened crop of the same salt-only PB photo.
+# The blog PB heroes above keep the Dec 7 photo.
+PB_PRODUCT_MD5 = "16df3cecda86991876f8cee74c98e68e"
 # Replaced in place (same paths) with the new salt-only PB photo.
 REPLACED_BLOG_IMAGES = [
     IMAGES / "blog" / "white-miso-peanut-butter-cookie-austin.jpg",
@@ -65,7 +69,7 @@ class PbNoPeanutsTest(unittest.TestCase):
         self.assertEqual(pb["img_default"], "images/peanut_butter.jpg")
         self.assertFalse(pb.get("img_hover"))
         self.assertNotIn("img_hover_alt", pb)
-        self.assertEqual(_md5(IMAGES / "peanut_butter.jpg"), NEW_PB_MD5)
+        self.assertEqual(_md5(IMAGES / "peanut_butter.jpg"), PB_PRODUCT_MD5)
 
     def test_homepage_pb_card_is_single_static_image(self):
         html = self.client.get("/").get_data(as_text=True)
@@ -76,11 +80,12 @@ class PbNoPeanutsTest(unittest.TestCase):
         self.assertIn('class="img-default"', card)
 
     def test_homepage_other_flavors_keep_hover_layer(self):
+        # Dec 8, 2026: the salted caramel hover was dropped too (same as PB).
         html = self.client.get("/").get_data(as_text=True)
-        for alt in ("chocolate_chip_alt.jpg", "macadamia_alt.jpg", "salted_caramel_alt.jpg"):
+        for alt in ("chocolate_chip_alt.jpg", "macadamia_alt.jpg"):
             with self.subTest(alt=alt):
                 self.assertIn(f"/static/images/{alt}", html)
-        self.assertEqual(html.count("cookie-photo has-alt"), 3)
+        self.assertEqual(html.count("cookie-photo has-alt"), 2)
 
     def test_hover_layer_skipped_when_hover_equals_main(self):
         catalog = {

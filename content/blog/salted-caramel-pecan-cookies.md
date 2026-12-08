@@ -4,7 +4,7 @@ slug: salted-caramel-pecan-cookies
 date: 2026-12-04
 description: "Inside our Salted Caramel Chocolate Pecan cookie: toasty pecans, caramel, chocolate, and a salty finish. Baked small-batch in Austin, weekend pickup or delivery."
 image: salted-caramel-chocolate-pecan-cookies-austin.jpg
-image_alt: "Baked Salted Caramel Chocolate Pecan cookie topped with pecan halves, dark chocolate pieces, caramel, and flaky salt"
+image_alt: "Close-up of a baked Salted Caramel Chocolate Pecan cookie topped with pecan halves, pools of caramel, dark chocolate chunks, and flaky sea salt"
 draft: false
 ---
 
