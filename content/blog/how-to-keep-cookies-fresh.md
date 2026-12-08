@@ -4,7 +4,7 @@ slug: how-to-keep-cookies-fresh
 date: 2026-12-04
 description: "How to keep cookies fresh after pickup, bring back a just-baked texture, and freeze cookies for later. Simple storage tips from an Austin cottage bakery."
 image: how-to-keep-cookies-fresh-austin.jpg
-image_alt: "Box of assorted cookies, each one packed in its own clear bag"
+image_alt: "Pecan-topped and macadamia white chocolate cookies, each sealed in its own clear bag to stay fresh"
 draft: false
 ---
 

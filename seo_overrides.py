@@ -119,7 +119,7 @@ HERO_DIMS: dict[str, tuple[int, int]] = {
     "brown-butter-chocolate-chip-cookies-austin.jpg": (1600, 900),
     "cookie-delivery-west-lake-hills-austin.jpg": (1600, 900),
     "holiday-cookie-gifts-austin.jpg": (1600, 900),
-    "how-to-keep-cookies-fresh-austin.jpg": (1600, 900),
+    "how-to-keep-cookies-fresh-austin.jpg": (1000, 562),
     "salted-caramel-chocolate-pecan-cookies-austin.jpg": (1600, 1067),
 }
 
