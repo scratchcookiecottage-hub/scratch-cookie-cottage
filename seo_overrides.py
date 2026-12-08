@@ -103,6 +103,10 @@ HERO_ALT: dict[str, str] = {
     "scratch-cookie-cottage-mini-chocolate-chunk-cookies.jpg": (
         "Plate of mini chocolate chunk cookies topped with flaky sea salt"
     ),
+    "salted-caramel-chocolate-pecan-cookies-austin.jpg": (
+        "Close-up of a baked Salted Caramel Chocolate Pecan cookie topped with "
+        "pecan halves, pools of caramel, dark chocolate chunks, and flaky sea salt"
+    ),
 }
 
 # Hero image filename -> (width, height) in pixels, so the browser can reserve

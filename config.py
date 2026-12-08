@@ -384,13 +384,18 @@ class Config:
                 "name": "Salted Caramel Chocolate Pecan",
                 "description": "Gooey caramel, chocolate, and toasted pecans with a kiss of sea salt.",
                 "img_default": "images/salted_caramel.jpg",
-                "img_hover": "images/salted_caramel_alt.jpg",
                 "img_minis": "images/minis/salted_caramel.jpg",
                 "img_minis_alt": (
                     "Overhead view of mini salted caramel chocolate pecan "
                     "cookies with dark chocolate chunks, chopped pecans, and "
                     "flaky sea salt piled on a white plate, Scratch Cookie "
                     "Cottage Austin"
+                ),
+                "img_alt": (
+                    "Overhead view of a salted caramel chocolate pecan cookie "
+                    "with pecan halves, pools of caramel, dark chocolate "
+                    "chunks, and flaky sea salt on a white background, "
+                    "Scratch Cookie Cottage Austin"
                 ),
             },
             "peanut_butter": {
