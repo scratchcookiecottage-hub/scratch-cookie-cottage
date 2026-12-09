@@ -18,7 +18,7 @@
       Order anytime for {{ fulfillment_phrase }}.
     </p>
     <div class="btn-row">
-      <a class="btn" href="{{ url_for('order') }}">Order for This Weekend</a>
+      <a class="btn" href="{{ url_for('order') }}">Order for Market Pickup</a>
       <a class="btn secondary" href="{{ url_for('story') }}">Our Story</a>
     </div>
   </section>
@@ -94,36 +94,21 @@
 
   <div class="panel">
     <h2>How Pre-Ordering Works</h2>
-    {% if sunday_pickup_enabled %}
     <p>
-      Order <strong>anytime</strong> and pick a <strong>Saturday or Sunday</strong>
-      on the calendar for cottage pickup or local delivery. Pickup is at our
-      cottage — we’ll email you the address after you order.
+      Order online and pick up your cookies at the <strong>{{ sunday_market.name }}</strong>,
+      {{ sunday_market.place }}, {{ sunday_market.address }}.
       {% if market_dates_active %}
-      On <strong>{{ market_dates }}</strong> we are at the {{ sunday_market.name }},
-      {{ sunday_market.place }}, {{ sunday_market.address }}, {{ market_hours }}:
-      those Sundays are market pickup only, with no delivery.
+      We’ll be there <strong>{{ market_dates }}</strong>, {{ market_hours }}.
+      {% else %}
+      We’re there on Sundays, {{ market_hours }}; the next market dates are coming soon.
       {% endif %}
+      Pickup only, card only, no sampling.
       Card payment is due when you place the order, then we bake your box.
     </p>
     <p>
-      Weekly bake cutoff is <strong>{{ cutoff_display() }} (CST)</strong>.
-      Order before then for <strong>this weekend’s Saturday or Sunday</strong>.
-      After the cutoff, same-week dates grey out — choose a future Saturday or Sunday instead.
+      Order cutoff is <strong>{{ cutoff_display() }} (Central)</strong> for the
+      following Sunday. After the cutoff, choose the next market date.
     </p>
-    {% else %}
-    <p>
-      Order <strong>anytime</strong> and pick a <strong>Saturday</strong>
-      on the calendar for cottage pickup or local delivery. Saturday pickup is at our
-      cottage — we’ll email you the address after you order.
-      Card payment is due when you place the order, then we bake your box.
-    </p>
-    <p>
-      Weekly bake cutoff is <strong>{{ cutoff_display() }} (CST)</strong>.
-      Order before then for <strong>this weekend’s Saturday</strong>.
-      After the cutoff, same-week dates grey out — choose a future Saturday instead.
-    </p>
-    {% endif %}
   </div>
 
   <div class="panel">
@@ -133,11 +118,6 @@
     <p>Mix any of our flavors in your 6-pack.</p>
     <p><strong>Minis Pack</strong> — {{ price_minis_pack | money }}</p>
     <p>Each pack is {{ minis_per_pack }} mini cookies of a single flavor.</p>
-    {% if sunday_pickup_enabled %}
-    <p>Weekend local delivery is available for orders of {{ delivery_min | money }} or more, within our delivery ZIP area.{% if market_dates_active %} Market Sundays are pickup only.{% endif %}</p>
-    {% else %}
-    <p>Saturday local delivery is available for orders of {{ delivery_min | money }} or more, within our delivery ZIP area.</p>
-    {% endif %}
   </div>
 
   {% if featured_posts %}

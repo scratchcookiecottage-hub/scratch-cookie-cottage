@@ -79,9 +79,11 @@ from order_window import (
     is_pickup_date_available,
     is_market_sunday,
     list_pickup_slots,
+    MARKET_FULFILLMENT,
     market_active,
     market_dates_label,
     market_sunday_dates,
+    next_open_market_date,
     now_local,
     same_week_status,
     window_status,
@@ -160,17 +162,17 @@ def inject_globals():
     _, msg = window_status()
     sw = same_week_status()
     market_dates = market_dates_label()
-    sundays_on = Config.SUNDAY_PICKUP_ENABLED
-    if not sundays_on:
-        fulfillment_phrase = "Saturday cottage pickup or Saturday local delivery"
-    elif market_dates:
+    market_name = Config.SUNDAY_MARKET["name"]
+    if market_dates:
         fulfillment_phrase = (
-            "Saturday or Sunday cottage pickup or local delivery, plus market pickup "
-            f"at the {Config.SUNDAY_MARKET['name']} on {market_dates} "
-            "(10am-2pm; those Sundays are market pickup only)"
+            f"pickup at the {market_name} on {market_dates} "
+            "(10am-2pm; pickup only, card only, no sampling)"
         )
     else:
-        fulfillment_phrase = "Saturday or Sunday cottage pickup or local delivery"
+        fulfillment_phrase = (
+            f"pickup at the {market_name}, Sundays 10am-2pm "
+            "(pickup only, card only, no sampling; next market dates coming soon)"
+        )
     og_image = Config.PUBLIC_BASE_URL + "/static/images/chocolate_chip.jpg"
     logo_url = Config.PUBLIC_BASE_URL + "/static/images/logo.png"
     home_url = Config.PUBLIC_BASE_URL + "/"
@@ -222,7 +224,9 @@ def inject_globals():
         "publisher": {"@id": Config.PUBLIC_BASE_URL + "/#bakery"},
     }
     ctx = {
-        "order_open": True,  # cookies can be ordered anytime
+        # order_open: a listed market Sunday can still be ordered for. False after
+        # the last listed date (the order page then says dates are coming soon).
+        "order_open": next_open_market_date() is not None,
         "window_message": msg,
         "same_week_open": sw["same_week_open"],
         "business_name": "Scratch Cookie Cottage",
@@ -233,18 +237,13 @@ def inject_globals():
         "price_minis_pack": Config.PRICE_MINIS_PACK_CENTS,
         "minis_per_pack": Config.MINIS_PER_PACK,
         "show_minis_photos": Config.SHOW_MINIS_PHOTOS,
-        "delivery_min": Config.DELIVERY_MIN_CENTS,
-        "delivery_zips": Config.DELIVERY_ZIPS,
         "contact_email": Config.CONTACT_EMAIL,
         "instagram_handle": Config.INSTAGRAM_HANDLE,
         "instagram_url": Config.instagram_url(),
         "facebook_url": Config.facebook_url(),
         "pickup_note": Config.pickup_note(market_dates),
         "sunday_market": Config.SUNDAY_MARKET,
-        "sunday_pickup_enabled": Config.SUNDAY_PICKUP_ENABLED,
-        # sunday_pickup_enabled: Sundays are offered (False = Nov 14 pause).
-        # market_dates_active: Sunday pickup is on AND a Config.MARKET_SUNDAY_DATES
-        # date is still ahead (those Sundays are market pickup only).
+        # market_dates_active: a Config.MARKET_SUNDAY_DATES date is still ahead.
         "market_active": market_active(),
         "market_dates_active": bool(market_dates),
         "market_dates": market_dates,
@@ -431,7 +430,7 @@ def build_line_items(
     return lines, subtotal, []
 
 
-def stripe_line_items_from_order(lines: list[dict], delivery_fee: int) -> list[dict]:
+def stripe_line_items_from_order(lines: list[dict]) -> list[dict]:
     """Only chargeable lines go to Stripe (skip zero-price pack mix lines)."""
     stripe_items = []
     for line in lines:
@@ -445,17 +444,6 @@ def stripe_line_items_from_order(lines: list[dict], delivery_fee: int) -> list[d
                     "unit_amount": line["unit_price_cents"],
                 },
                 "quantity": line["qty"],
-            }
-        )
-    if delivery_fee:
-        stripe_items.append(
-            {
-                "price_data": {
-                    "currency": "usd",
-                    "product_data": {"name": "Local delivery fee"},
-                    "unit_amount": delivery_fee,
-                },
-                "quantity": 1,
             }
         )
     return stripe_items
@@ -801,10 +789,13 @@ def _order_page_context(form=None):
     catalog = store_catalog()
     slots = list_pickup_slots()
     sw = same_week_status()
+    open_slots = [x for x in slots if x["available"]]
+    # Keep the customer's choice if it is still open; otherwise the first open date.
+    chosen = (form.get("pickup_date") if form else "") or ""
+    open_dates = [x["date"] for x in open_slots]
+    selected_pickup = chosen if chosen in open_dates else (open_dates[0] if open_dates else "")
     return {
         "catalog": catalog,
-        "delivery_fee": Config.DELIVERY_FEE_CENTS,
-        "delivery_min": Config.DELIVERY_MIN_CENTS,
         "publishable_key": Config.STRIPE_PUBLISHABLE_KEY,
         "price_individual": Config.PRICE_INDIVIDUAL_CENTS,
         "price_six_pack": Config.PRICE_SIX_PACK_CENTS,
@@ -814,7 +805,11 @@ def _order_page_context(form=None):
         "pickup_slots_json": slots,
         "same_week": sw,
         "form": form,
-        "delivery_zips": Config.DELIVERY_ZIPS,
+        # Dates a customer can order for right now. Empty after the last listed
+        # market date: the page shows "next market dates coming soon".
+        "open_slots": open_slots,
+        "selected_pickup": selected_pickup,
+        "market_open": next_open_market_date() is not None,
     }
 
 
@@ -823,14 +818,14 @@ def order():
     if request.method == "GET":
         return render_template("order.html", **_order_page_context())
 
-    # POST — create order (always allowed; pickup date is constrained)
+    # POST — create order. Market pickup only; the date must be a listed, still-open market Sunday.
     name = (request.form.get("customer_name") or "").strip()
     email = (request.form.get("customer_email") or "").strip()
     phone = (request.form.get("customer_phone") or "").strip()
-    fulfillment = (request.form.get("fulfillment") or "pickup").strip()
+    # Market pickup is the only fulfillment option. A missing value means market
+    # pickup; any other value (cottage "pickup", "delivery", ...) is rejected below.
+    fulfillment = (request.form.get("fulfillment") or MARKET_FULFILLMENT).strip().lower()
     pickup_date_raw = (request.form.get("pickup_date") or "").strip()
-    address = (request.form.get("address") or "").strip()
-    delivery_zip = Config.normalize_zip(request.form.get("delivery_zip") or "")
     notes = (request.form.get("notes") or "").strip()
 
     singles = parse_qty_form("single")
@@ -844,22 +839,13 @@ def order():
         errors.append("Email is required.")
     if not phone:
         errors.append("Phone is required.")
-    # "market" = market pickup at the Triangle Farmers Market. It is the only
-    # option on market Sundays and is stored as a normal pickup (see below).
-    if fulfillment not in ("pickup", "delivery", "market"):
-        errors.append("Choose pickup or delivery.")
-    if fulfillment == "delivery" and not address:
-        errors.append("Delivery address is required for delivery orders.")
-    if fulfillment == "delivery" and not delivery_zip:
-        errors.append("Enter a 5-digit delivery ZIP code.")
-    elif fulfillment == "delivery" and not Config.delivery_zip_ok(delivery_zip):
+    market = Config.SUNDAY_MARKET
+    if fulfillment != MARKET_FULFILLMENT:
         errors.append(
-            "Sorry — we only deliver to ZIP codes within about 20 minutes of 78746. "
-            "Please choose pickup or see the map for the delivery area."
+            "Cottage pickup and local delivery are no longer available. "
+            f"All orders are pickup only at the {market['name']} "
+            f"({market['place']}, {market['address']}, Sundays 10am-2pm)."
         )
-    if fulfillment == "delivery" and delivery_zip and address:
-        if delivery_zip not in address:
-            address = f"{address.rstrip()}\nAustin, TX {delivery_zip}"
     if not Config.stripe_enabled():
         errors.append("Card payment is required. Online checkout is temporarily unavailable.")
 
@@ -867,10 +853,12 @@ def order():
     pickup_date_iso = ""
     batch = ""
     if not pickup_date_raw:
-        if Config.SUNDAY_PICKUP_ENABLED:
-            errors.append("Please select a Saturday or Sunday pickup date on the calendar.")
+        if next_open_market_date() is None:
+            errors.append(
+                "Next market dates are coming soon. We are not taking orders right now."
+            )
         else:
-            errors.append("Please select a Saturday pickup date on the calendar.")
+            errors.append("Please select a market pickup date.")
     else:
         try:
             pickup_d = date.fromisoformat(pickup_date_raw)
@@ -878,62 +866,17 @@ def order():
             errors.append("Invalid pickup date.")
             pickup_d = None
         if pickup_d is not None:
-            market_day = is_market_sunday(pickup_d)
-            if pickup_d.weekday() == 4:
-                errors.append(
-                    "Friday pickup and delivery are no longer available. "
-                    + (
-                        "Please choose a Saturday or Sunday."
-                        if Config.SUNDAY_PICKUP_ENABLED
-                        else "Please choose a Saturday."
-                    )
-                )
-            else:
-                ok, reason = is_pickup_date_available(pickup_d)
-                if not ok:
-                    errors.append(reason or "That pickup date is not available.")
-                market = Config.SUNDAY_MARKET
-                if market_day and ok and fulfillment == "delivery":
-                    errors.append(
-                        f"{pickup_d.strftime('%B')} {pickup_d.day} is market pickup only at the "
-                        f"{market['name']} ({market['place']}, {market['address']}, "
-                        "10am-2pm). Delivery is not available on market days."
-                    )
-                elif market_day and ok and fulfillment == "pickup":
-                    errors.append(
-                        f"{pickup_d.strftime('%B')} {pickup_d.day} is market pickup only at the "
-                        f"{market['name']} ({market['place']}, {market['address']}, "
-                        "10am-2pm). Cottage pickup is not available on market days; "
-                        "choose Market pickup."
-                    )
-                elif fulfillment == "market" and not market_day:
-                    errors.append(
-                        "Market pickup is only available on market days"
-                        + (f" ({market_dates_label()})" if market_active() else "")
-                        + ". Choose cottage pickup or delivery for this date."
-                    )
-                market_ok = (
-                    ok
-                    and fulfillment == "market"
-                    and market_day
-                )
-                regular_ok = (
-                    ok
-                    and fulfillment in ("pickup", "delivery")
-                    and not market_day
-                )
-                if (market_ok or regular_ok) and pickup_d.weekday() in (5, 6):
-                    pickup_date_iso = pickup_d.isoformat()
-                    pickup_day = "saturday" if pickup_d.weekday() == 5 else "sunday"
-                    batch = batch_week_from_pickup_date(pickup_d)
+            # Only a listed market Sunday that is still before its cutoff passes.
+            ok, reason = is_pickup_date_available(pickup_d)
+            if not ok:
+                errors.append(reason or "That pickup date is not available.")
+            elif fulfillment == MARKET_FULFILLMENT:
+                pickup_date_iso = pickup_d.isoformat()
+                pickup_day = "sunday"
+                batch = batch_week_from_pickup_date(pickup_d)
 
     lines, subtotal, line_errors = build_line_items(singles, pack, minis)
     errors.extend(line_errors)
-    if fulfillment == "delivery" and subtotal < Config.DELIVERY_MIN_CENTS:
-        errors.append(
-            f"Delivery requires a cookie total of at least "
-            f"${Config.DELIVERY_MIN_CENTS / 100:.2f}. Add more cookies or choose pickup."
-        )
 
     if errors:
         for e in errors:
@@ -946,16 +889,16 @@ def order():
         flash(reason or "That pickup date is no longer available.", "error")
         return redirect(url_for("order"))
 
-    if fulfillment == "market":
-        # Stored as a normal pickup so admin totals and emails stay on the
-        # pickup path. The note is how packing labels tell a market handoff
-        # from cottage pickup.
-        fulfillment = "pickup"
-        market = Config.SUNDAY_MARKET
-        market_note = f"MARKET PICKUP: {market['name']}, 10am-2pm"
-        notes = f"{market_note}. {notes}".strip() if notes else market_note
+    # Stored as a normal "pickup" (the value the admin pages, labels and the
+    # Android admin app already read) with no address and no delivery fee. The
+    # kitchen note is how packing labels tell a market handoff from older
+    # cottage-pickup orders.
+    fulfillment = "pickup"
+    address = ""
+    market_note = f"MARKET PICKUP: {market['name']}, 10am-2pm"
+    notes = f"{market_note}. {notes}".strip() if notes else market_note
 
-    delivery_fee = Config.DELIVERY_FEE_CENTS if fulfillment == "delivery" else 0
+    delivery_fee = 0
     total = subtotal + delivery_fee
     order_number = f"SCC-{now_local().strftime('%y%m%d')}-{secrets.token_hex(3).upper()}"
 
@@ -983,7 +926,7 @@ def order():
     order_payload["status"] = "pending_payment"
     order_id = create_order(order_payload)
 
-    stripe_items = stripe_line_items_from_order(lines, delivery_fee)
+    stripe_items = stripe_line_items_from_order(lines)
     try:
         checkout_session = stripe.checkout.Session.create(
             ui_mode="embedded_page",
@@ -1133,9 +1076,11 @@ def api_window():
     sw = same_week_status()
     return jsonify(
         {
-            "open": True,
+            # open: a listed market Sunday can still be ordered for.
+            "open": bool(sw["next_open_date"]),
             "message": sw["message"],
             "same_week_open": sw["same_week_open"],
+            "next_open_date": sw["next_open_date"],
             "cutoff": cutoff_display(),
             "timezone": Config.TIMEZONE,
             "now": now_local().isoformat(),

@@ -39,48 +39,34 @@ class Config:
     ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin")
 
     TIMEZONE = os.getenv("TIMEZONE", "America/Chicago")
-    # Weekly pickup cutoff: after this instant, same-week Sat/Sun cannot be selected.
+    # Weekly order cutoff: after this instant, that week's market Sunday cannot be ordered.
     # Wednesday=2, hour/minute local to TIMEZONE (CST/CDT for America/Chicago).
     CUTOFF_WEEKDAY = _int("CUTOFF_WEEKDAY", 2)  # Wednesday
     CUTOFF_HOUR = _int("CUTOFF_HOUR", 23)
     CUTOFF_MINUTE = _int("CUTOFF_MINUTE", 59)
-    # How many weeks of Saturday/Sunday slots to show on the calendar
+    # How many weeks ahead market dates are offered on the order page
     PICKUP_WEEKS_AHEAD = _int("PICKUP_WEEKS_AHEAD", 8)
 
-    # Sunday pickup/delivery switch. True (default) = regular Sundays work exactly
-    # like Saturdays: cottage pickup or local delivery (same ZIPs, minimum and fee),
-    # same Wednesday cutoff. The dates in MARKET_SUNDAY_DATES below override
-    # that: on those Sundays the only option is market pickup at the Triangle
-    # Farmers Market (no cottage pickup, no delivery).
-    # False (SUNDAY_PICKUP_ENABLED=false in .env) = the Nov 14 pause: the /order
-    # calendar offers Saturdays only, the server rejects every Sunday (market
-    # dates included, they are ignored) and public copy drops all Sunday and
-    # market details.
-    SUNDAY_PICKUP_ENABLED = os.getenv("SUNDAY_PICKUP_ENABLED", "true").strip().lower() in (
-        "1",
-        "true",
-        "yes",
-        "on",
-    )
-
-    # Sundays the bakery is at the Triangle Farmers Market (ISO dates). On these
-    # dates (while SUNDAY_PICKUP_ENABLED is on) the only option is market pickup,
-    # 10am-2pm; every other Sunday is a regular cottage pickup / delivery day.
-    # Past dates drop off automatically. Override with MARKET_SUNDAY_DATES in
-    # .env (comma-separated, e.g. 2026-12-06,2026-12-13). Set it to an empty
-    # value (MARKET_SUNDAY_DATES=) for no market Sundays: every Sunday is then
-    # a regular one.
+    # Market pickup is the ONLY way to order. These are the Sundays the bakery is
+    # at the Triangle Farmers Market (ISO dates, Sundays only; anything else is
+    # ignored). Customers can only order for a date listed here that is still open
+    # under the Wednesday cutoff below. EXTEND THIS LIST to open more dates: after
+    # the last date the order page shows "next market dates coming soon" and takes
+    # no orders. Past dates drop off automatically. Override with
+    # MARKET_SUNDAY_DATES in .env (comma-separated, e.g. 2026-12-13,2026-12-20,
+    # 2027-01-10); set it to an empty value for no dates (ordering closed).
     MARKET_SUNDAY_DATES = _iso_date_list(
         "MARKET_SUNDAY_DATES", ["2026-12-06", "2026-12-13", "2026-12-20"]
     )
 
-    # Market details. Market days are pickup only (no delivery).
+    # Market details. Pickup only, card only, no sampling.
     SUNDAY_MARKET = {
         "name": "Triangle Farmers Market",
         "place": "Triangle Commons Pocket Park",
         "address": "722 W. 46th St., Austin, TX 78751",
         "near": "near 45th and Guadalupe",
         "hours": "10am–2pm",
+        "rules": ["Pickup only", "Card only", "No sampling"],
         "starts": "November 15, 2026",
         "starts_iso": "2026-11-15",
         "maps_url": "https://www.google.com/maps/search/?api=1&query=722+W+46th+St,+Austin,+TX+78751",
@@ -97,36 +83,6 @@ class Config:
     # image when it has none. Hard-coded here: no environment variable
     # overrides it.
     SHOW_MINIS_PHOTOS = True
-    DELIVERY_FEE_CENTS = _int("DELIVERY_FEE_CENTS", 0)
-    DELIVERY_MIN_CENTS = _int("DELIVERY_MIN_CENTS", 2000)  # $20.00 cookie subtotal
-    # Local delivery: zips about 20 minutes from 78746 (West Lake Hills).
-    DELIVERY_ZIPS = {
-        "78701": "Downtown",
-        "78702": "East Austin",
-        "78703": "Tarrytown / Clarksville",
-        "78704": "South Austin / Zilker / Travis Heights",
-        "78705": "UT / West Campus",
-        "78722": "Cherrywood / Delwood",
-        "78730": "Northwest Hills / Steiner Ranch area",
-        "78731": "Northwest Hills",
-        "78733": "Bee Cave Rd / Rob Roy",
-        "78735": "Barton Creek / Lost Creek",
-        "78745": "South Austin",
-        "78746": "West Lake Hills",
-        "78749": "Southwest Austin",
-        "78751": "Hyde Park / North Loop",
-        "78756": "Brentwood / Rosedale",
-        "78757": "Allandale / Crestview",
-    }
-
-    @classmethod
-    def normalize_zip(cls, value: str) -> str:
-        digits = "".join(ch for ch in (value or "") if ch.isdigit())
-        return digits[:5]
-
-    @classmethod
-    def delivery_zip_ok(cls, value: str) -> bool:
-        return cls.normalize_zip(value) in cls.DELIVERY_ZIPS
 
     STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "").strip()
     STRIPE_PUBLISHABLE_KEY = os.getenv("STRIPE_PUBLISHABLE_KEY", "").strip()
@@ -163,23 +119,17 @@ class Config:
     BUSINESS_LOCALITY = os.getenv("BUSINESS_LOCALITY", "West Lake Hills").strip()
     BUSINESS_REGION = os.getenv("BUSINESS_REGION", "TX").strip()
     TAGLINE = ""
-    # Used while SUNDAY_PICKUP_ENABLED is on and no market Sundays are upcoming.
-    PICKUP_NOTE = os.getenv(
-        "PICKUP_NOTE",
-        "Saturday and Sunday pickup is at our cottage. We’ll email you the address after you order. "
-        "Local delivery is available on qualifying orders.",
-    ).strip()
-    # Used while SUNDAY_PICKUP_ENABLED is False (the Nov 14 pause).
-    PICKUP_NOTE_SATURDAY_ONLY = (
-        "Saturday pickup is at our cottage. We’ll email you the address after you order. "
-        "Saturday local delivery is available on qualifying orders."
-    )
-    # Used while market Sundays are upcoming. {dates} is e.g. "Sundays Dec 6, 13, and 20".
+    # Public pickup note (footer etc.). {dates} is e.g. "Sundays Dec 13 and 20".
     PICKUP_NOTE_MARKET_DATES = (
-        "Saturday and Sunday pickup is at our cottage. We’ll email you the address after you order. "
-        "Local delivery is available on qualifying orders. "
-        "On {dates} we are at the Triangle Farmers Market, Triangle Commons Pocket Park, "
-        "722 W. 46th St., Austin, TX 78751, 10am-2pm: those Sundays are market pickup only."
+        "Pickup only at the Triangle Farmers Market on {dates}, 10am-2pm, "
+        "Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751. "
+        "Card only, no sampling."
+    )
+    # Used while no market Sundays are listed ahead.
+    PICKUP_NOTE = (
+        "Pickup only at the Triangle Farmers Market, Sundays 10am-2pm, "
+        "Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751. "
+        "Card only, no sampling. Next market dates are coming soon."
     )
     COTTAGE_FOOD_DISCLOSURE = (
         "THIS PRODUCT WAS PRODUCED IN A PRIVATE RESIDENCE THAT IS NOT "
@@ -194,21 +144,16 @@ class Config:
     STORY_PARAGRAPHS = [
         "Scratch Cookie Cottage is a small-batch bakery in the Austin / West Lake Hills area. Every cookie is mixed, scooped, and baked from scratch — no mixes, no shortcuts.",
         "We keep the menu focused: brown-butter chocolate chip, macadamia white chocolate, salted caramel chocolate pecan, and our savory-sweet White Miso Peanut Butter. When the season calls for it, a fifth cookie rotates through.",
-        "Order online anytime for Saturday cottage pickup or local delivery, or Sunday pickup at the Triangle Farmers Market (Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751, near 45th and Guadalupe, 10am–2pm). Same-weekend Saturday and Sunday close after Wednesday 11:59 PM Central — after that, pick a future weekend and we’ll bake for you.",
+        "Order online anytime for pickup at the Triangle Farmers Market (Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751, near 45th and Guadalupe, Sundays 10am–2pm). Pickup only, card only, no sampling. Orders for each Sunday close Wednesday 11:59 PM Central — after that, pick the next market date and we’ll bake for you.",
     ]
-    # /story pickup paragraph (replaces the default paragraph above, which names
-    # the old every-Sunday market). One per state, chosen by story_paragraphs().
-    # Pause (SUNDAY_PICKUP_ENABLED false):
-    STORY_PICKUP_PARAGRAPH_SATURDAY_ONLY = (
-        "Order online anytime for Saturday cottage pickup or Saturday local delivery. Same-weekend Saturday orders close after Wednesday 11:59 PM Central — after that, pick a future weekend and we’ll bake for you."
-    )
-    # Sundays open, no market dates upcoming:
-    STORY_PICKUP_PARAGRAPH_WEEKEND = (
-        "Order online anytime for Saturday or Sunday cottage pickup or local delivery. Same-weekend orders close after Wednesday 11:59 PM Central — after that, pick a future weekend and we’ll bake for you."
-    )
-    # Sundays open with market dates upcoming. {dates} is e.g. "Sundays Dec 6, 13, and 20".
+    # /story pickup paragraph (replaces the default paragraph above), chosen by
+    # story_paragraphs(). {dates} is e.g. "Sundays Dec 13 and 20".
     STORY_PICKUP_PARAGRAPH_MARKET_DATES = (
-        "Order online anytime for Saturday or Sunday cottage pickup or local delivery, plus market pickup at the Triangle Farmers Market on {dates} (10am-2pm; those Sundays are market pickup only). Same-weekend orders close after Wednesday 11:59 PM Central — after that, pick a future weekend and we’ll bake for you."
+        "Order online anytime for pickup at the Triangle Farmers Market on {dates} (10am-2pm, Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751). Pickup only, card only, no sampling. Orders for each Sunday close Wednesday 11:59 PM Central — after that, pick the next market date and we’ll bake for you."
+    )
+    # No market Sundays listed ahead.
+    STORY_PICKUP_PARAGRAPH_COMING_SOON = (
+        "We sell by pickup at the Triangle Farmers Market, Sundays 10am-2pm (Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751; pickup only, card only, no sampling). The next market dates are coming soon — check back here or follow us on Instagram."
     )
     # Extra photos for /story. Paths relative to static/. Empty = use catalog cookie photos.
     STORY_IMAGES = []
@@ -296,8 +241,6 @@ class Config:
     @classmethod
     def pickup_note(cls, market_dates: str = "") -> str:
         """market_dates: label for the upcoming market Sundays ('' = none)."""
-        if not cls.SUNDAY_PICKUP_ENABLED:
-            return cls.PICKUP_NOTE_SATURDAY_ONLY
         if market_dates:
             return cls.PICKUP_NOTE_MARKET_DATES.format(dates=market_dates)
         return cls.PICKUP_NOTE
@@ -305,14 +248,12 @@ class Config:
     @classmethod
     def story_paragraphs(cls, market_dates: str = "") -> list:
         paragraphs = list(cls.STORY_PARAGRAPHS or [])
-        if not cls.SUNDAY_PICKUP_ENABLED:
-            replacement = cls.STORY_PICKUP_PARAGRAPH_SATURDAY_ONLY
-        elif market_dates:
+        if market_dates:
             replacement = cls.STORY_PICKUP_PARAGRAPH_MARKET_DATES.format(
                 dates=market_dates
             )
         else:
-            replacement = cls.STORY_PICKUP_PARAGRAPH_WEEKEND
+            replacement = cls.STORY_PICKUP_PARAGRAPH_COMING_SOON
         return [
             replacement if ("Sunday" in p or "Triangle" in p) else p
             for p in paragraphs
@@ -321,8 +262,8 @@ class Config:
     @classmethod
     def market_cards(cls, market_dates: str = "") -> list:
         """Cards for /markets: one card for the upcoming market Sundays
-        ([] when none are upcoming or Sunday pickup is paused)."""
-        if not cls.SUNDAY_PICKUP_ENABLED or not market_dates:
+        ([] when none are upcoming)."""
+        if not market_dates:
             return []
         market = cls.SUNDAY_MARKET
         return [
@@ -332,9 +273,9 @@ class Config:
                 "when": f"{market_dates}, 10am-2pm",
                 "maps_url": market["maps_url"],
                 "notes": (
-                    "Market pickup only. Order online and choose Market pickup "
-                    "for that Sunday. No cottage pickup or delivery on market days. "
-                    "Saturday and the other Sundays are cottage pickup or local delivery."
+                    "Pickup only, card only, no sampling. Order online and "
+                    "pick up your cookies at the market. Orders for each "
+                    "Sunday close Wednesday 11:59 PM Central."
                 ),
                 "active": True,
             }

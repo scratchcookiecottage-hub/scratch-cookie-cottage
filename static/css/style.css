@@ -829,18 +829,6 @@ h3.script { font-size: 1.45rem; margin: 0 0 10px; }
   border-top: 1px solid var(--cream-dark);
 }
 
-#delivery-fields { display: none; }
-#delivery-fields.show { display: block; }
-
-.delivery-map {
-  height: 320px;
-  width: 100%;
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--cream-dark);
-  margin-top: 8px;
-}
-
 .zip-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

@@ -1,21 +1,47 @@
 {% extends "base.html" %}
-{% set seo_description = "Build a $" ~ ('%.2f'|format(price_six_pack / 100)) ~ " six-pack, add $" ~ ('%.2f'|format(price_individual / 100)) ~ " singles, or get a $" ~ ('%.2f'|format(price_minis_pack / 100)) ~ " Minis Pack. Order small-batch cookies online for weekend cottage pickup or local delivery in Austin." %}
+{% set seo_description = "Build a $" ~ ('%.2f'|format(price_six_pack / 100)) ~ " six-pack, add $" ~ ('%.2f'|format(price_individual / 100)) ~ " singles, or get a $" ~ ('%.2f'|format(price_minis_pack / 100)) ~ " Minis Pack. Order online for pickup at the Triangle Farmers Market in Austin. Pickup only, card only." %}
 {% block title %}Order Cookies Online in Austin — {{ business_name }}{% endblock %}
 {% block content %}
   <h1>Place Your Order</h1>
   <p class="lead">
-    Order anytime for {{ fulfillment_phrase }}.
-    {% if sunday_pickup_enabled %}
-    We’ll email the cottage address after a cottage pickup order.
-    {% else %}
-    We’ll email the cottage address after a Saturday order.
-    {% endif %}
+    Order online for pickup at the {{ sunday_market.name }}.
+    Pickup only, card only, no sampling.
   </p>
+
+  <div class="panel market-pickup-info" id="market-pickup-info" style="text-align:left;">
+    <h2>Market pickup</h2>
+    <p>
+      <strong>{{ sunday_market.name }}</strong> · Sundays {{ market_hours }}<br>
+      {{ sunday_market.place }}, {{ sunday_market.address }}
+      (<a href="{{ sunday_market.maps_url }}" target="_blank" rel="noopener">directions</a>)
+    </p>
+    <ul>
+      {% for rule in sunday_market.rules %}<li>{{ rule }}</li>{% endfor %}
+    </ul>
+    <p class="section-note">
+      Orders for each Sunday close <strong>{{ cutoff_display() }} Central</strong>.
+      After that, choose the next market date.
+    </p>
+  </div>
 
   <div class="banner {{ 'open' if same_week.same_week_open else 'closed' }}">
     {{ window_message }}
   </div>
 
+  {% if not market_open %}
+  <div class="panel" id="market-coming-soon" style="text-align:center;">
+    <h2>Next market dates are coming soon</h2>
+    <p>
+      We are not taking orders right now. We’ll post the next
+      {{ sunday_market.name }} dates here and on
+      {% if instagram_url %}<a href="{{ instagram_url }}" target="_blank" rel="noopener">Instagram</a>{% else %}Instagram{% endif %}
+      as soon as they are set.
+    </p>
+    <div class="btn-row">
+      <a class="btn secondary" href="{{ url_for('index') }}">Back home</a>
+    </div>
+  </div>
+  {% else %}
   <form
     id="order-form"
     class="order-form"
@@ -25,14 +51,9 @@
     data-price-six-pack="{{ price_six_pack }}"
     data-price-minis-pack="{{ price_minis_pack }}"
     data-minis-per-pack="{{ minis_per_pack }}"
-    data-delivery-fee="{{ delivery_fee }}"
-    data-delivery-min="{{ delivery_min }}"
-    data-allowed-zips='{{ delivery_zips.keys() | list | tojson }}'
-    data-pickup-slots='{{ pickup_slots_json | tojson }}'
-    data-selected-pickup="{{ form.get('pickup_date', '') if form else '' }}"
-    data-sunday-pickup="{{ '1' if sunday_pickup_enabled else '0' }}"
   >
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="fulfillment" value="market">
     <!-- Build your own 6-pack -->
     <div class="form-section">
       <h2>Build-your-own 6-pack — {{ price_six_pack | money }}</h2>
@@ -182,122 +203,35 @@
     </div>
 
     <div class="form-section">
-      <h2>Pickup date</h2>
-      {% if sunday_pickup_enabled %}
+      <h2>Market pickup date</h2>
       <p class="section-note">
-        Select a <strong>Saturday</strong> or <strong>Sunday</strong>.
-        Same-week dates lock after <strong>{{ cutoff_display() }} CST</strong> —
-        those cells appear greyed out.
-        Saturdays and Sundays are cottage pickup or local delivery.
-        {% if market_dates_active %}
-        On {{ market_dates }} we are at the {{ sunday_market.name }},
-        {{ sunday_market.place }}, {{ sunday_market.address }}, {{ market_hours }}:
-        those Sundays are market pickup only (no cottage pickup, no delivery).
-        {% endif %}
-        We’ll email the cottage address after a cottage pickup order.
+        Choose the Sunday you’ll pick up at the {{ sunday_market.name }}
+        ({{ sunday_market.place }}, {{ sunday_market.address }}, {{ market_hours }}).
+        Orders for each Sunday close <strong>{{ cutoff_display() }} Central</strong>;
+        closed dates are greyed out.
       </p>
-      {% else %}
-      <p class="section-note">
-        Select a <strong>Saturday</strong>.
-        Same-week dates lock after <strong>{{ cutoff_display() }} CST</strong> —
-        those cells appear greyed out.
-        Saturday is cottage pickup or local delivery.
-        We’ll email the cottage address after a Saturday order.
-      </p>
-      {% endif %}
-
-      <input type="hidden" name="pickup_date" id="pickup_date" value="{{ form.get('pickup_date', '') if form else '' }}">
-
-      <div class="pickup-calendar" id="pickup-calendar" aria-label="Pickup calendar">
-        <div class="cal-header">
-          <button type="button" class="step-btn" id="cal-prev" aria-label="Previous month">‹</button>
-          <h4 id="cal-month-label" class="cal-month-label"></h4>
-          <button type="button" class="step-btn" id="cal-next" aria-label="Next month">›</button>
-        </div>
-        <div class="cal-weekdays">
-          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span>
-          <span>Thu</span><span>Fri</span><span>Sat</span>
-        </div>
-        <div class="cal-grid" id="cal-grid"></div>
-        <div class="cal-legend">
-          <span><i class="swatch available"></i> Available</span>
-          <span><i class="swatch locked"></i> Unavailable / past cutoff</span>
-          <span><i class="swatch selected"></i> Selected</span>
-        </div>
-        <p id="pickup-selected-label" class="pack-status" style="margin-top:14px;">
-          No pickup date selected
-        </p>
+      <div class="radio-row market-dates" id="pickup-dates" role="radiogroup" aria-label="Market pickup date">
+        {% for slot in pickup_slots %}
+        <label class="{{ '' if slot.available else 'locked' }}"{% if not slot.available %} title="{{ slot.reason }}"{% endif %}>
+          <input type="radio" name="pickup_date" value="{{ slot.date }}"
+            {% if not slot.available %}disabled{% endif %}
+            {% if slot.available and slot.date == selected_pickup %}checked{% endif %}
+            required>
+          {{ slot.label }}
+          <span class="meta">· {{ market_hours }}{% if not slot.available %} · orders closed{% endif %}</span>
+        </label>
+        {% endfor %}
       </div>
+      <p id="pickup-selected-label" class="pack-status" style="margin-top:14px;">
+        Pickup is at the {{ sunday_market.name }}. Pickup only, card only, no sampling.
+      </p>
     </div>
 
-    <div class="form-section" data-delivery-geo="{{ url_for('static', filename='data/delivery-zips.geojson') }}">
-      <h2>Pickup or delivery</h2>
-      <div class="radio-row">
-        <label>
-          <input type="radio" name="fulfillment" value="pickup"
-            {% if not form or form.get('fulfillment', 'pickup') not in ('delivery', 'market') %}checked{% endif %}>
-          Pickup
-        </label>
-        <label>
-          <input type="radio" name="fulfillment" value="delivery" id="fulfillment-delivery"
-            {% if form and form.get('fulfillment') == 'delivery' %}checked{% endif %}>
-          Local delivery
-          {% if delivery_fee %}(+{{ delivery_fee | money }}){% endif %}
-        </label>
-        {% if market_dates_active %}
-        {# Shown by order.js only while a market Sunday is selected. #}
-        <label id="fulfillment-market-label" hidden>
-          <input type="radio" name="fulfillment" value="market" id="fulfillment-market" disabled
-            {% if form and form.get('fulfillment') == 'market' %}checked{% endif %}>
-          Market pickup ({{ sunday_market.name }}, {{ market_hours }})
-        </label>
-        {% endif %}
-      </div>
-      {% if market_dates_active %}
-      <p id="sunday-market-note" class="section-note sunday-market-note" hidden>
-        This Sunday is market pickup only at the {{ sunday_market.name }},
-        {{ sunday_market.place }}, {{ sunday_market.address }},
-        {{ market_hours }}.
-        Cottage pickup and delivery are not available on market days.
-      </p>
-      {% endif %}
-      <p class="section-note">
-        {% if sunday_pickup_enabled %}
-        Saturday and Sunday delivery is available for cookie totals of {{ delivery_min | money }} or more,
-        to ZIP codes in our service area.
-        {% if market_dates_active %}Market Sundays are pickup only.{% endif %}
-        {% else %}
-        Saturday delivery is available for cookie totals of {{ delivery_min | money }} or more,
-        to ZIP codes in our service area.
-        {% endif %}
-      </p>
-      <p id="delivery-min-feedback" class="pack-hint" style="margin-top:4px;"></p>
-      <div id="delivery-fields">
-        <div class="field">
-          <label for="delivery_zip">Delivery ZIP code</label>
-          <input
-            type="text"
-            id="delivery_zip"
-            name="delivery_zip"
-            inputmode="numeric"
-            maxlength="10"
-            placeholder="78746"
-            autocomplete="postal-code"
-            value="{{ form.get('delivery_zip', '') if form else '' }}"
-          >
-          <p id="zip-feedback" class="pack-hint" style="margin-top:8px;"></p>
-        </div>
-        <div class="field">
-          <label for="address">Street address</label>
-          <textarea id="address" name="address" placeholder="Street, apt, gate code">{{ form.get('address', '') if form else '' }}</textarea>
-        </div>
-        <h4 class="script" style="font-size:1.2rem; text-align:left; margin:18px 0 10px;">Delivery area</h4>
-        {% set map_id = "delivery-map-order" %}
-        {% include "_delivery_area.html" %}
-      </div>
+    <div class="form-section">
+      <h2>Notes</h2>
       <div class="field">
         <label for="notes">Notes (optional)</label>
-        <textarea id="notes" name="notes" placeholder="Gate code, allergy note, etc.">{{ form.get('notes', '') if form else '' }}</textarea>
+        <textarea id="notes" name="notes" placeholder="Allergy note, who will pick up, etc.">{{ form.get('notes', '') if form else '' }}</textarea>
       </div>
     </div>
 
@@ -316,7 +250,6 @@
 
       <div class="totals">
         <div class="line"><span>Subtotal</span><span id="subtotal-display">$0.00</span></div>
-        <div class="line"><span>Delivery</span><span id="delivery-display">$0.00</span></div>
         <div class="line grand"><span>Total</span><span id="total-display">$0.00</span></div>
       </div>
     </div>
@@ -329,12 +262,8 @@
       {% endif %}
     </div>
   </form>
-{% endblock %}
-{% block head %}
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  {% endif %}
 {% endblock %}
 {% block scripts %}
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="{{ url_for('static', filename='js/delivery-map.js') }}"></script>
   <script src="{{ url_for('static', filename='js/order.js') }}"></script>
 {% endblock %}

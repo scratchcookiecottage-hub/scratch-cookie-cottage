@@ -6,9 +6,9 @@ Flask storefront for **Scratch Cookie Cottage**:
 - **Build-your-own 6-pack** (half dozen) — $22.00  
 - **Minis Pack** — $10.00 (8 minis, one flavor)  
 - Flavors: Brown Butter Chocolate Chip, Macadamia White Chocolate, Salted Caramel Chocolate Pecan, White Miso Peanut Butter  
-- **Order anytime** — no closed storefront for cookies  
-- **Pickup calendar:** choose a future Saturday or Sunday  
-- **Weekly cutoff:** after Wednesday 11:59 PM CST, same-week Sat/Sun are greyed out  
+- **Order anytime** for pickup at the Triangle Farmers Market (pickup only, card only, no sampling)  
+- **Market dates:** choose a listed market Sunday (`MARKET_SUNDAY_DATES`)  
+- **Weekly cutoff:** after Wednesday 11:59 PM Central, that week's market Sunday is closed  
 - **Stripe** card checkout (embedded on-site) + email receipt  
 - **Admin** bake sheet: cookie counts by flavor, orders, Sat/Sun split  
 - **Merch** via Printify Pop-Up Store (24/7, third-party fulfillment)
@@ -88,7 +88,7 @@ Add image URLs in `config.py` under `salted_caramel` (`img_default` / `img_hover
 
 ## Ordering & weekly pickup cutoff
 
-Cookie orders are accepted **any day**. Customers pick a **Saturday or Sunday** on the calendar. Friday is not offered. While `SUNDAY_PICKUP_ENABLED` is off, the calendar is Saturdays only and every Sunday, market dates included, is rejected.
+**Market pickup only** (Dec 9, 2026). The only way to order is pickup at the Triangle Farmers Market, Sundays 10am–2pm, Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751 (near 45th and Guadalupe). Pickup only, card only, no sampling. Cottage pickup and local delivery are gone: the server rejects any `fulfillment` value other than `market` and any date that is not a listed, still-open market Sunday.
 
 **Prices** (defaults in `config.py`):
 
@@ -96,18 +96,19 @@ Cookie orders are accepted **any day**. Customers pick a **Saturday or Sunday** 
 - **Build-your-own 6-pack** — $22.00 (`PRICE_SIX_PACK_CENTS`, 2200). The mix must total a multiple of 6 cookies. Each set of 6 is one pack.
 - **Minis Pack** — $10.00 (`PRICE_MINIS_PACK_CENTS`, 1000) for 8 mini cookies (`MINIS_PER_PACK`). One flavor per pack; flavors are not mixed.
 
-**Fulfillment**
+**Market dates.** `Config.MARKET_SUNDAY_DATES` is the one list of orderable dates (default Dec 6, 13 and 20, 2026; override with `MARKET_SUNDAY_DATES` in `.env`, comma-separated ISO Sundays). **Add new dates there to keep taking orders.** After the last listed date (or once its cutoff passes) the order page shows "Next market dates are coming soon", takes no orders, and the rest of the site keeps working. Past dates drop off on their own. An empty list means ordering is closed.
 
-- **Saturday**, and any Sunday that is not a market day: cottage **pickup** or local **delivery**. Same ZIPs, minimum, and fee as Saturday.
-- **Market Sundays** are market pickup only. The default dates are Dec 6, Dec 13, and Dec 20, 2026 (`MARKET_SUNDAY_DATES`). On those Sundays the only option is market pickup at the Triangle Farmers Market, Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751 (near 45th and Guadalupe), 10am–2pm. Cottage pickup and delivery are not available. Past dates drop off on their own. After Dec 20, Sundays are cottage pickup or local delivery again. An empty `MARKET_SUNDAY_DATES` means no market Sundays.
-- **Local delivery** requires a cookie total of at least **$20.00** (`DELIVERY_MIN_CENTS`, 2000) and a ZIP in `DELIVERY_ZIPS` (about 20 minutes from 78746). The delivery fee defaults to **$0.00** (`DELIVERY_FEE_CENTS`). A fee is added only on delivery orders, and only when that value is above zero.
+| Order placed | Sun Dec 13 | Sun Dec 20 |
+|--------------|------------|------------|
+| By Wed Dec 9, 11:59 PM Central | **Open** | Open |
+| Thu Dec 10 – Wed Dec 16, 11:59 PM | Closed | **Open** |
+| After Wed Dec 16, 11:59 PM | Closed | Closed (coming soon until new dates are added) |
 
-| When you order | Same-week Sat/Sun | Future weekends |
-|----------------|-------------------|-----------------|
-| Before Wed 11:59 PM Central | **Available** | Available |
-| After Wed 11:59 PM Central | **Greyed out** | Available |
+The cutoff is Wednesday 11:59 PM Central (`CUTOFF_WEEKDAY` / `CUTOFF_HOUR` / `CUTOFF_MINUTE`, `TIMEZONE`) for the Sunday of that same week. A market Sunday shares its Monday batch key (the Monday before it).
 
-A Sunday shares that weekend's Monday batch key, so it locks at the same Wednesday cutoff as that Saturday. Timezone default: `America/Chicago`. Change `TIMEZONE` / `CUTOFF_*` / `PICKUP_WEEKS_AHEAD` / `SUNDAY_PICKUP_ENABLED` / `MARKET_SUNDAY_DATES` / `PRICE_*` / `DELIVERY_MIN_CENTS` / `DELIVERY_FEE_CENTS` in `.env`.
+**Stored value.** New orders are stored with `fulfillment = "pickup"` (the value the admin pages, packing labels and Android admin app already read), `pickup_day = "sunday"`, the market date in `pickup_date`, an empty `address`, `delivery_fee_cents = 0`, and the kitchen note `MARKET PICKUP: Triangle Farmers Market, 10am-2pm` (packing labels read it as a market handoff). Older `delivery` and cottage-pickup orders keep rendering as before. `DELIVERY_*` and `SUNDAY_PICKUP_ENABLED` are no longer read.
+
+Change `TIMEZONE` / `CUTOFF_*` / `PICKUP_WEEKS_AHEAD` / `MARKET_SUNDAY_DATES` / `PRICE_*` in `.env`.
 
 Batch week in admin is based on the **chosen pickup date’s weekend**, not the day the order was placed.
 

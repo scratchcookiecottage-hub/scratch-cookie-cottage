@@ -19,10 +19,10 @@ from unittest.mock import patch  # noqa: E402
 from config import Config  # noqa: E402
 
 
-def sunday_pickup_on():
-    """Sunday pickup/delivery on (the default now); pinned so env overrides in a dev
-    shell cannot change these checks."""
-    return patch.object(Config, "SUNDAY_PICKUP_ENABLED", True)
+# Market dates are in the future only for a while: freeze "today" (Wed Dec 9, 2026
+# noon Central, before the weekly cutoff) so these checks do not depend on the date
+# the suite runs.
+WED_DEC_09_NOON = "2026-12-09 18:00:00"
 
 
 class PublicPagesTest(unittest.TestCase):
@@ -58,7 +58,7 @@ class PublicPagesTest(unittest.TestCase):
     def test_nav_and_tagline_on_home(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertNotIn("From Scratch. From the Cottage.", html)
-        self.assertIn("Order for This Weekend", html)
+        self.assertIn("Order for Market Pickup", html)
         self.assertIn("Our Story", html)
         self.assertIn("From Scratch", html)
         self.assertIn("Small Batch", html)
@@ -69,7 +69,7 @@ class PublicPagesTest(unittest.TestCase):
         self.assertNotIn("Scan a booth QR", html)
         self.assertNotIn("See you at the farmers market", html)
 
-    @sunday_pickup_on()
+    @freeze_time(WED_DEC_09_NOON)
     def test_story_and_markets_pages(self):
         story = self.client.get("/story").get_data(as_text=True)
         self.assertIn("cottage kitchen", story.lower())
@@ -190,31 +190,29 @@ class OrderLogicFreezeTest(unittest.TestCase):
         _, _, errors = build_line_items({}, {})
         self.assertTrue(errors)
 
-    @sunday_pickup_on()
-    def test_wednesday_cutoff_still_locks_same_weekend(self):
+    def test_wednesday_cutoff_still_locks_the_market_sunday(self):
         from order_window import is_pickup_date_available
 
         tz = pytz.timezone("America/Chicago")
-        # Week of Monday Nov 16, 2026: Sat Nov 21 and Sun Nov 22.
-        saturday = date(2026, 11, 21)
-        sunday = date(2026, 11, 22)
-        friday = date(2026, 11, 20)
-        before = tz.localize(datetime(2026, 11, 18, 23, 59, 59))
-        after = tz.localize(datetime(2026, 11, 19, 0, 0, 1))
+        # Week of Monday Dec 7, 2026: market Sunday Dec 13.
+        saturday = date(2026, 12, 12)
+        sunday = date(2026, 12, 13)
+        friday = date(2026, 12, 11)
+        before = tz.localize(datetime(2026, 12, 9, 23, 59, 59))
+        after = tz.localize(datetime(2026, 12, 10, 0, 0, 1))
 
         self.assertEqual(saturday.weekday(), 5)
         self.assertEqual(sunday.weekday(), 6)
-        self.assertTrue(is_pickup_date_available(saturday, before)[0])
         self.assertTrue(is_pickup_date_available(sunday, before)[0])
-
-        ok, reason = is_pickup_date_available(saturday, after)
+        ok, reason = is_pickup_date_available(sunday, after)
         self.assertFalse(ok)
         self.assertTrue(reason)
-        self.assertFalse(is_pickup_date_available(sunday, after)[0])
 
-        ok, reason = is_pickup_date_available(friday, before)
-        self.assertFalse(ok)
-        self.assertIn("Saturdays and Sundays", reason)
+        # Saturdays, Fridays and unlisted days are never available.
+        for d in (saturday, friday):
+            ok, reason = is_pickup_date_available(d, before)
+            self.assertFalse(ok)
+            self.assertIn("Triangle Farmers Market", reason)
 
 
 class MinisPackTest(unittest.TestCase):
@@ -399,7 +397,7 @@ class MinisPackTest(unittest.TestCase):
         self.assertIn("1× Salted Caramel Chocolate Pecan minis 8-pack", body)
         self.assertIn("$14.00", body)
 
-        stripe_items = stripe_line_items_from_order(lines, 0)
+        stripe_items = stripe_line_items_from_order(lines)
         self.assertEqual(len(stripe_items), 2)
         chip_stripe = next(
             item
@@ -409,6 +407,7 @@ class MinisPackTest(unittest.TestCase):
         self.assertEqual(chip_stripe["quantity"], 1)
         self.assertEqual(chip_stripe["price_data"]["unit_amount"], 1000)
 
+    @freeze_time(WED_DEC_09_NOON)
     def test_order_flow_stores_minis_pack_and_charges_ten_dollars(self):
         import re
         import tempfile
@@ -474,7 +473,7 @@ class MinisPackTest(unittest.TestCase):
                         "customer_name": "Minis Tester",
                         "customer_email": "minis@example.com",
                         "customer_phone": "512-555-0100",
-                        "fulfillment": "pickup",
+                        "fulfillment": "market",
                         "pickup_date": slot["date"],
                         "minis_chocolate_chip": "1",
                         "minis_peanut_butter": "2",
@@ -529,12 +528,12 @@ class MinisPackTest(unittest.TestCase):
             tmp.cleanup()
 
 
-@sunday_pickup_on()
 class WeekendScheduleTest(unittest.TestCase):
-    """Saturday and regular Sundays are cottage pickup or delivery; the listed
-    market Sundays are market pickup only."""
+    """Market pickup only: the listed market Sundays are the only orderable dates.
+    Batch keys and legacy admin rendering still cover older Saturday, Friday and
+    delivery orders."""
 
-    @freeze_time("2026-11-19 18:00:00")
+    @freeze_time(WED_DEC_09_NOON)
     def test_public_copy_drops_friday_and_names_the_market(self):
         from app import app
 
@@ -556,15 +555,6 @@ class WeekendScheduleTest(unittest.TestCase):
                 self.assertNotIn("Friday", html)
                 self.assertIn("Triangle Farmers Market", html)
                 self.assertIn("722 W. 46th", html)
-
-        from flask import render_template
-
-        with app.test_request_context("/"):
-            closed = render_template("order_closed.html", message="Orders are open.")
-        self.assertNotIn("Friday", closed)
-        self.assertIn("722 W. 46th", closed)
-        self.assertIn("10am", closed)
-        self.assertIn("Saturday or Sunday cottage pickup or local delivery", closed)
 
     def test_sunday_shares_saturday_batch_and_slots_skip_friday(self):
         from order_window import (
@@ -590,34 +580,31 @@ class WeekendScheduleTest(unittest.TestCase):
         self.assertEqual(labels["friday_iso"], "2026-11-20")
         self.assertIn("Sunday", labels["sunday"])
 
-        before = tz.localize(datetime(2026, 11, 18, 12, 0, 0))
-        after = tz.localize(datetime(2026, 11, 19, 12, 0, 0))
-        open_msg = same_week_status(before)["message"]
-        closed_msg = same_week_status(after)["message"]
-        self.assertIn("Sat/Sun", open_msg)
-        self.assertIn("Saturday or Sunday", closed_msg)
-        self.assertNotIn("Fri", open_msg)
-        self.assertNotIn("friday", same_week_status(before))
+        before = tz.localize(datetime(2026, 12, 9, 12, 0, 0))
+        after = tz.localize(datetime(2026, 12, 10, 12, 0, 0))
+        open_status = same_week_status(before)
+        closed_status = same_week_status(after)
+        self.assertTrue(open_status["same_week_open"])
+        self.assertIn("this Sunday", open_status["message"])
+        self.assertFalse(closed_status["same_week_open"])
+        self.assertIn("closed", closed_status["message"])
+        self.assertEqual(closed_status["next_open_date"], "2026-12-20")
+        self.assertNotIn("Fri", open_status["message"])
+        self.assertNotIn("friday", open_status)
 
         slots = list_pickup_slots(at=before)
-        self.assertTrue(slots)
-        self.assertTrue(all(slot["weekday"] in ("saturday", "sunday") for slot in slots))
-        by_date = {slot["date"]: slot for slot in slots}
-        self.assertEqual(by_date["2026-11-22"]["batch_week"], by_date["2026-11-21"]["batch_week"])
-        # A regular Sunday is delivery-eligible like Saturday; a market Sunday is not.
-        self.assertTrue(by_date["2026-11-22"]["delivery_ok"])
-        self.assertFalse(by_date["2026-11-22"]["market"])
-        self.assertTrue(by_date["2026-11-21"]["delivery_ok"])
-        self.assertFalse(by_date["2026-12-06"]["delivery_ok"])
-        self.assertTrue(by_date["2026-12-06"]["market"])
-        self.assertNotIn("2026-11-20", by_date)
+        self.assertEqual([x["date"] for x in slots], ["2026-12-13", "2026-12-20"])
+        self.assertTrue(all(slot["weekday"] == "sunday" for slot in slots))
+        self.assertTrue(all(slot["market"] and not slot["delivery_ok"] for slot in slots))
+        self.assertTrue(all(slot["available"] for slot in slots))
+        locked = {slot["date"]: slot for slot in list_pickup_slots(at=after)}
+        self.assertFalse(locked["2026-12-13"]["available"])
+        self.assertTrue(locked["2026-12-20"]["available"])
 
-        # Any Sunday is a normal pickup/delivery day (no start-date gate anymore).
-        early_sunday = date(2026, 11, 8)
-        early_saturday = date(2026, 11, 7)
+        # Saturdays and unlisted Sundays can no longer be chosen at all.
         early = tz.localize(datetime(2026, 11, 3, 12, 0, 0))
-        self.assertTrue(is_pickup_date_available(early_sunday, early)[0])
-        self.assertTrue(is_pickup_date_available(early_saturday, early)[0])
+        self.assertFalse(is_pickup_date_available(date(2026, 11, 8), early)[0])
+        self.assertFalse(is_pickup_date_available(date(2026, 11, 7), early)[0])
 
     def test_sort_places_sunday_after_saturday_and_keeps_legacy_friday(self):
         import tempfile
@@ -666,27 +653,15 @@ class WeekendScheduleTest(unittest.TestCase):
             Config.DATABASE_PATH = old_db
             tmp.cleanup()
 
-    # Frozen to a Wednesday (before the weekly cutoff): on Thu-Sun the locked
-    # same-week slots put "later weekend" into the page's slot JSON, which made
-    # this test fail depending on the day it ran.
-    @freeze_time("2026-11-18 18:00:00")
-    def test_server_rejects_friday_and_accepts_regular_sunday_delivery(self):
+    @freeze_time(WED_DEC_09_NOON)
+    def test_server_rejects_friday_and_saturday_dates(self):
         import re
         import tempfile
-        from datetime import timedelta
         from pathlib import Path
 
         from app import app
         from config import Config
         from db import init_db
-
-        sunday = date.today() + timedelta(days=10)
-        while sunday.weekday() != 6:
-            sunday += timedelta(days=1)
-        if sunday < date(2026, 11, 15):
-            sunday = date(2026, 11, 22)
-        friday = date(2026, 11, 20)
-        self.assertEqual(friday.weekday(), 4)
 
         app.config["TESTING"] = True
         client = app.test_client()
@@ -700,42 +675,32 @@ class WeekendScheduleTest(unittest.TestCase):
             Config.STRIPE_PUBLISHABLE_KEY = ""
             init_db()
 
-            def post(pickup_date, fulfillment):
+            def post(pickup_date):
                 page = client.get("/order")
                 token = re.search(
                     r'name="csrf_token" value="([^"]+)"',
                     page.get_data(as_text=True),
                 ).group(1)
-                data = {
-                    "csrf_token": token,
-                    "customer_name": "Pat",
-                    "customer_email": "pat@example.com",
-                    "customer_phone": "512-555-0199",
-                    "fulfillment": fulfillment,
-                    "pickup_date": pickup_date,
-                    "pack_chocolate_chip": "6",
-                }
-                if fulfillment == "delivery":
-                    data["delivery_zip"] = "78746"
-                    data["address"] = "1 Main St, Austin, TX 78746"
-                return client.post("/order", data=data).get_data(as_text=True)
+                return client.post(
+                    "/order",
+                    data={
+                        "csrf_token": token,
+                        "customer_name": "Pat",
+                        "customer_email": "pat@example.com",
+                        "customer_phone": "512-555-0199",
+                        "fulfillment": "market",
+                        "pickup_date": pickup_date,
+                        "pack_chocolate_chip": "6",
+                    },
+                ).get_data(as_text=True)
 
-            friday_html = post(friday.isoformat(), "pickup")
-            self.assertIn("Friday pickup and delivery are no longer available", friday_html)
-
-            def accepted(html):
-                self.assertIn("Card payment is required", html)
-                self.assertNotIn("no longer available", html)
-                self.assertNotIn("already passed", html)
-                self.assertNotIn("later weekend", html)
-                self.assertNotIn("only available on Saturdays and Sundays", html)
-
-            # A regular Sunday takes delivery too (market Sundays do not).
-            accepted(post(sunday.isoformat(), "delivery"))
-            accepted(post(sunday.isoformat(), "pickup"))
-            saturday = sunday - timedelta(days=1)
-            self.assertEqual(saturday.weekday(), 5)
-            accepted(post(saturday.isoformat(), "delivery"))
+            for day in ("2026-12-11", "2026-12-12"):  # Friday, Saturday
+                html = post(day)
+                self.assertIn("only take orders for pickup at the Triangle Farmers Market", html)
+            # A listed, open market Sunday passes the date checks (checkout is unconfigured here).
+            html = post("2026-12-13")
+            self.assertIn("Card payment is required", html)
+            self.assertNotIn("only take orders", html)
         finally:
             Config.DATABASE_PATH = old_db
             Config.STRIPE_SECRET_KEY = old_secret
@@ -825,7 +790,7 @@ class WeekendScheduleTest(unittest.TestCase):
             self.assertIn("Triangle Commons Pocket Park", market)
             self.assertIn("722 W. 46th St.", market)
             self.assertIn("10am", market)
-            self.assertIn("Market pickup only", market)
+            self.assertIn("Pickup only, card only, no sampling", market)
 
             legacy = client.get("/order/success/SCC-FRI").get_data(as_text=True)
             self.assertIn("Friday, November 20", legacy)

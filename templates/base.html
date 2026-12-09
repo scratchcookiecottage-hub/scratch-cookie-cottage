@@ -100,12 +100,8 @@
         {% endif %}
       </p>
       <p>
-        {% if market_dates_active %}
-        {{ fulfillment_phrase }},
+        {{ fulfillment_phrase[0] | upper }}{{ fulfillment_phrase[1:] }}.
         {{ sunday_market.place }}, {{ sunday_market.address }}.
-        {% else %}
-        {{ fulfillment_phrase }}.
-        {% endif %}
       </p>
       <p>
         <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
