@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% if markets_paused %}
-{% set seo_description = "Farmers market appearances are paused for now. Order Scratch Cookie Cottage cookies online for weekend cottage pickup or local delivery in Austin." %}
+{% set seo_description = "The next Triangle Farmers Market dates for Scratch Cookie Cottage are coming soon. Pickup only, card only, no sampling." %}
 {% else %}
-{% set seo_description = "Find Scratch Cookie Cottage at the " ~ sunday_market.name ~ " in Austin on select Sundays, " ~ market_hours ~ ", at " ~ sunday_market.place ~ ". Order ahead for market pickup." %}
+{% set seo_description = "Find Scratch Cookie Cottage at the " ~ sunday_market.name ~ " in Austin, Sundays " ~ market_hours ~ ". Order ahead for pickup. Pickup only, card only, no sampling." %}
 {% endif %}
 {% block title %}{% if markets_paused %}Farmers Markets{% else %}{{ sunday_market.name }} in Austin{% endif %} — {{ business_name }}{% endblock %}
 {% block content %}
 {% if markets_paused %}
   <section class="hero hero-compact">
     <p class="eyebrow">Farmers Markets</p>
-    <h1>Market appearances paused</h1>
+    <h1>Next market dates coming soon</h1>
     <p class="lead">
-      Our Triangle Farmers Market appearances are paused for now. Check Instagram <a href="https://www.instagram.com/scratchcookiecottage/" target="_blank" rel="noopener">@scratchcookiecottage</a> for updates.
+      We’ll post the next Triangle Farmers Market dates here as soon as they are set. Check Instagram <a href="https://www.instagram.com/scratchcookiecottage/" target="_blank" rel="noopener">@scratchcookiecottage</a> for updates.
     </p>
     <div class="btn-row">
-      <a class="btn" href="{{ url_for('order') }}">Order Cookies</a>
+      <a class="btn" href="{{ url_for('order') }}">Order for Market Pickup</a>
     </div>
   </section>
 {% else %}
@@ -24,9 +24,7 @@
     <p class="lead">
       We’ll be at the {{ sunday_market.name }} on {{ market_dates }}, {{ market_hours }},
       {{ sunday_market.place }}, {{ sunday_market.address }}.
-      Those Sundays are market pickup only — no cottage pickup and no delivery.
-      Every other Saturday and Sunday is cottage pickup or local delivery;
-      we’ll email you the cottage address after you order.
+      Order online and pick up your cookies at the market. Pickup only, card only, no sampling.
     </p>
     <div class="btn-row">
       <a class="btn" href="{{ url_for('order') }}">Order for pickup</a>

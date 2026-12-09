@@ -8,6 +8,8 @@ import sys
 import unittest
 from pathlib import Path
 
+from freezegun import freeze_time
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -148,9 +150,10 @@ class SeoTest(unittest.TestCase):
     def test_wholesale_has_h2(self):
         self.assertIn("<h2>Tell us about your order</h2>", self.get("/wholesale"))
 
+    @freeze_time("2026-12-09 18:00:00")
     def test_order_has_h2_sections(self):
         html = self.get("/order")
-        for heading in ("Your info", "Pickup date", "Payment"):
+        for heading in ("Your info", "Market pickup date", "Payment"):
             self.assertIn(f"<h2>{heading}</h2>", html)
         self.assertNotIn("<h3>Payment</h3>", html)
 

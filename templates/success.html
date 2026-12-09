@@ -8,25 +8,33 @@
     <p><strong>Order #:</strong> {{ order.order_number }}</p>
     <p><strong>Batch:</strong> {{ batch_week_label(order.batch_week) }}</p>
     <p><strong>Name:</strong> {{ order.customer_name }}</p>
+    {# Market orders are stored as "pickup" with a "MARKET PICKUP:" kitchen note. Orders placed before
+       market-only ordering (cottage pickup or delivery) still render below. #}
+    {% set is_market_order = (order.notes or '').upper().startswith('MARKET PICKUP') or (order.pickup_day == 'sunday' and is_market_date(order.pickup_date)) %}
+    {% set legacy_delivery = order.fulfillment == 'delivery' %}
     <p>
-      <strong>
-        {% if order.fulfillment == 'delivery' %}Delivery day:{% else %}Pickup day:{% endif %}
-      </strong>
+      <strong>{% if legacy_delivery %}Delivery day:{% else %}Pickup day:{% endif %}</strong>
       {{ order | order_pickup_display }}
     </p>
-    {% if order.fulfillment != 'delivery' and order.pickup_day == 'sunday' and is_market_date(order.pickup_date) %}
+    {% if is_market_order %}
     <p>
-      <strong>Market pickup:</strong>
+      <strong>Pick up at the market:</strong>
       {{ sunday_market.name }}, {{ sunday_market.place }},
       {{ sunday_market.address }}, {{ market_hours }}.
-      Market pickup only — no cottage pickup or delivery on market days.
+      Pickup only, card only, no sampling.
     </p>
-    {% elif order.fulfillment != 'delivery' and order.pickup_day in ('saturday', 'sunday') %}
+    {% elif not legacy_delivery and order.pickup_day in ('saturday', 'sunday') %}
     <p>Pickup is at our cottage. We’ll email you the address.</p>
     {% endif %}
+    {% if legacy_delivery %}
     <p><strong>Fulfillment:</strong> {{ order.fulfillment | capitalize }}</p>
-    {% if order.fulfillment == 'delivery' and order.address %}
+    {% if order.address %}
       <p><strong>Address:</strong> {{ order.address }}</p>
+    {% endif %}
+    {% elif is_market_order %}
+    <p><strong>Fulfillment:</strong> Market pickup</p>
+    {% else %}
+    <p><strong>Fulfillment:</strong> {{ order.fulfillment | capitalize }}</p>
     {% endif %}
     <p><strong>Payment:</strong>
       {% if order.payment_status == 'paid' %}

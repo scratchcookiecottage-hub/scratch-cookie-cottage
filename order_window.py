@@ -1,16 +1,19 @@
 """
-Pickup scheduling with a weekly Wednesday cutoff (America/Chicago by default).
+Market pickup scheduling with a weekly Wednesday cutoff (America/Chicago by default).
 
-Cookie orders are accepted any day. Customers pick a future Saturday or Sunday.
-Same-week Sat/Sun stay available only until Wednesday 11:59 PM local.
-After that cutoff, those dates are locked; next week (and further) remain open.
+Scratch Cookie Cottage takes orders for one thing only: pickup at the Triangle
+Farmers Market on the Sundays listed in Config.MARKET_SUNDAY_DATES. There is no
+cottage pickup and no local delivery, and no other date can be chosen.
 
-Saturday and regular Sundays are cottage pickup or local delivery (Sundays are
-on by default, Config.SUNDAY_PICKUP_ENABLED). The Sundays listed in
-Config.MARKET_SUNDAY_DATES override that: market pickup only at the Triangle
-Farmers Market, no cottage pickup and no delivery. A Sunday shares the Monday
-batch key with that weekend's Saturday (Python's weekday() treats Sunday as the
-end of the week), so the cutoff is the same instant for both.
+Cutoff: a market Sunday can be ordered until the Wednesday 11:59 PM local time
+before it (Config.CUTOFF_*). Orders placed by Wed Dec 9 are picked up Sun Dec 13;
+from Thursday Dec 10 the next open date is Sun Dec 20. After the last listed
+date nothing is open: ordering is closed ("next market dates coming soon")
+until Config.MARKET_SUNDAY_DATES is extended.
+
+A Sunday shares the Monday batch key with that weekend's Saturday (Python's
+weekday() treats Sunday as the end of the week), so the admin batch week of an
+order is the Monday of its market Sunday.
 """
 
 from datetime import date, datetime, timedelta
@@ -20,37 +23,30 @@ import pytz
 
 from config import Config
 
-# Saturday=5, Sunday=6. Friday (4) is no longer offered.
-ALLOWED_PICKUP_WEEKDAYS = (5, 6)
-# Used while Config.SUNDAY_PICKUP_ENABLED is False (the Nov 14 Sunday pause).
-SATURDAY_ONLY_PICKUP_WEEKDAYS = (5,)
-
-
-def sunday_pickup_enabled() -> bool:
-    """Sundays are offered (False = the Nov 14 pause: Saturdays only)."""
-    return bool(Config.SUNDAY_PICKUP_ENABLED)
+# Sunday=6. Market days are Sundays only.
+MARKET_WEEKDAY = 6
+# The only fulfillment choice. Stored on new orders as plain "pickup" (see app.py).
+MARKET_FULFILLMENT = "market"
 
 
 def market_sunday_dates() -> list[date]:
-    """Market Sundays (Config.MARKET_SUNDAY_DATES), sorted; [] while paused.
+    """Market Sundays (Config.MARKET_SUNDAY_DATES), sorted.
 
     Entries that are not valid ISO dates, or are not Sundays, are ignored.
     """
-    if not sunday_pickup_enabled():
-        return []
     out: set[date] = set()
     for raw in Config.MARKET_SUNDAY_DATES or []:
         try:
             d = date.fromisoformat(str(raw).strip())
         except ValueError:
             continue
-        if d.weekday() == 6:
+        if d.weekday() == MARKET_WEEKDAY:
             out.add(d)
     return sorted(out)
 
 
 def is_market_sunday(d: date) -> bool:
-    """Is this date a market day (market pickup only)? Past dates still count."""
+    """Is this date a market day? Past dates still count."""
     return d in market_sunday_dates()
 
 
@@ -58,6 +54,18 @@ def upcoming_market_sundays(at: Optional[datetime] = None) -> list[date]:
     """Market Sundays that have not passed yet (today counts)."""
     now = at.astimezone(_tz()) if at else now_local()
     return [d for d in market_sunday_dates() if d >= now.date()]
+
+
+def open_market_dates(at: Optional[datetime] = None) -> list[date]:
+    """Market Sundays customers can still order for (not past, before cutoff)."""
+    now = at.astimezone(_tz()) if at else now_local()
+    return [d for d in upcoming_market_sundays(now) if is_pickup_date_available(d, now)[0]]
+
+
+def next_open_market_date(at: Optional[datetime] = None) -> Optional[date]:
+    """Earliest market Sunday still open for orders, or None."""
+    dates = open_market_dates(at)
+    return dates[0] if dates else None
 
 
 def market_dates_label(
@@ -93,18 +101,10 @@ def market_active(at: Optional[datetime] = None) -> bool:
 
 
 def fulfillment_options(d: date) -> tuple[str, ...]:
-    """Fulfillment choices for a date: market pickup only on market Sundays,
-    otherwise cottage pickup or local delivery."""
+    """Fulfillment choices for a date: market pickup on a market Sunday, else none."""
     if is_market_sunday(d):
-        return ("market",)
-    return ("pickup", "delivery")
-
-
-def allowed_pickup_weekdays(at: Optional[datetime] = None) -> tuple[int, ...]:
-    """Weekdays customers may pick right now (Saturday only while paused)."""
-    if sunday_pickup_enabled():
-        return ALLOWED_PICKUP_WEEKDAYS
-    return SATURDAY_ONLY_PICKUP_WEEKDAYS
+        return (MARKET_FULFILLMENT,)
+    return ()
 
 
 def now_local() -> datetime:
@@ -120,7 +120,7 @@ def monday_of(d: date) -> date:
 
 
 def week_cutoff_end(monday: date) -> datetime:
-    """Last instant orders may select Sat/Sun of the week starting at monday."""
+    """Last instant orders may select the market Sunday of the week starting at monday."""
     cut_day = monday + timedelta(days=Config.CUTOFF_WEEKDAY)
     naive = datetime(
         cut_day.year,
@@ -139,18 +139,18 @@ def is_pickup_date_available(
 ) -> tuple[bool, str]:
     """
     Returns (available, reason_if_not).
-    Only Saturdays and Sundays can be selected (Saturdays only while Sunday
-    pickup is paused). Whether a date allows cottage pickup, delivery, or market
-    pickup is decided by fulfillment_options().
+    Only a listed market Sunday can be chosen, and only until its Wednesday
+    cutoff. Any other date (including every Saturday and unlisted Sunday, and
+    everything after the last listed market date) is not available.
     """
     now = at.astimezone(_tz()) if at else now_local()
     today = now.date()
 
-    wd = pickup.weekday()
-    if wd not in allowed_pickup_weekdays(now):
-        if sunday_pickup_enabled():
-            return False, "Pickup is only available on Saturdays and Sundays."
-        return False, "Pickup is only available on Saturdays."
+    if not is_market_sunday(pickup):
+        return False, (
+            "We only take orders for pickup at the Triangle Farmers Market. "
+            "Please choose one of the listed market Sundays."
+        )
 
     if pickup < today:
         return False, "That date has already passed."
@@ -159,8 +159,8 @@ def is_pickup_date_available(
     cutoff = week_cutoff_end(monday)
     if now > cutoff:
         return False, (
-            f"Same-week cutoff was {cutoff_display()} — "
-            f"please choose a later weekend."
+            f"Orders for that market closed {cutoff_display()} — "
+            f"please choose a later market date."
         )
 
     return True, ""
@@ -175,23 +175,18 @@ def batch_week_from_pickup_date(pickup: date | str) -> str:
 
 def current_batch_week(at: Optional[datetime] = None) -> str:
     """
-    Next weekend customers can still order for.
-    (Earliest week whose Sat/Sun are still available.)
+    Batch (Monday key) of the next market Sunday customers can still order for.
 
-    After the Wednesday cutoff this moves to the following weekend.
-    The kitchen is still packing the weekend that just locked; that
-    key is fulfillment_batch_week(), not this one.
+    After the Wednesday cutoff this moves to the following market. The kitchen
+    is still packing the weekend that just locked; that key is
+    fulfillment_batch_week(), not this one. With no open market date this falls
+    back to this calendar week's Monday.
     """
     now = at.astimezone(_tz()) if at else now_local()
-    today = now.date()
-    # Walk forward up to 3 weeks to find first available Sat or Sun
-    for i in range(21):
-        d = today + timedelta(days=i)
-        if d.weekday() in allowed_pickup_weekdays(now):
-            ok, _ = is_pickup_date_available(d, now)
-            if ok:
-                return batch_week_from_pickup_date(d)
-    return monday_of(today).isoformat()
+    nxt = next_open_market_date(now)
+    if nxt is not None:
+        return batch_week_from_pickup_date(nxt)
+    return monday_of(now.date()).isoformat()
 
 
 def fulfillment_batch_week(at: Optional[datetime] = None) -> str:
@@ -276,103 +271,103 @@ def list_pickup_slots(
     weeks_ahead: Optional[int] = None, at: Optional[datetime] = None
 ) -> list[dict[str, Any]]:
     """
-    Upcoming Saturday/Sunday slots for the calendar.
-    Each: {date, weekday, label, available, reason, batch_week, is_same_week}
+    Upcoming market Sundays (not past, inside the booking horizon).
+    Each: {date, weekday, label, available, reason, batch_week, is_same_week,
+    market, delivery_ok}. `delivery_ok` is always False (kept so older readers
+    of /api/window keep working). Locked dates (past their cutoff) stay in the
+    list with available=False so the page can show them greyed out.
     """
     now = at.astimezone(_tz()) if at else now_local()
     today = now.date()
     weeks = weeks_ahead if weeks_ahead is not None else Config.PICKUP_WEEKS_AHEAD
     this_monday = monday_of(today)
+    end = this_monday + timedelta(weeks=weeks, days=6)  # last Sunday in range
 
     slots: list[dict[str, Any]] = []
-    # Cover from this week's Saturday through weeks_ahead weekends
-    start = this_monday + timedelta(days=5)  # this Saturday
-    end = this_monday + timedelta(weeks=weeks, days=6)  # last Sunday
-
-    d = start
-    allowed = allowed_pickup_weekdays(now)
-    while d <= end:
-        if d.weekday() in allowed:
-            available, reason = is_pickup_date_available(d, now)
-            weekday = "saturday" if d.weekday() == 5 else "sunday"
-            slots.append(
-                {
-                    "date": d.isoformat(),
-                    "weekday": weekday,
-                    "label": d.strftime("%A, %B %d, %Y"),
-                    "short_label": d.strftime("%b %d"),
-                    "day_num": d.day,
-                    "month": d.month,
-                    "year": d.year,
-                    "available": available,
-                    "reason": reason,
-                    "batch_week": batch_week_from_pickup_date(d),
-                    "is_same_week": monday_of(d) == this_monday,
-                    "market": is_market_sunday(d),
-                    "delivery_ok": not is_market_sunday(d),
-                }
-            )
-        d += timedelta(days=1)
-
+    for d in upcoming_market_sundays(now):
+        if d > end:
+            continue
+        available, reason = is_pickup_date_available(d, now)
+        slots.append(
+            {
+                "date": d.isoformat(),
+                "weekday": "sunday",
+                "label": d.strftime("%A, %B %d, %Y"),
+                "short_label": d.strftime("%b %d"),
+                "day_num": d.day,
+                "month": d.month,
+                "year": d.year,
+                "available": available,
+                "reason": reason,
+                "batch_week": batch_week_from_pickup_date(d),
+                "is_same_week": monday_of(d) == this_monday,
+                "market": True,
+                "delivery_ok": False,
+            }
+        )
     return slots
 
 
 def same_week_status(at: Optional[datetime] = None) -> dict[str, Any]:
-    """Messaging for the current calendar week’s Sat/Sun."""
+    """Messaging for this calendar week's market Sunday and the next open market."""
     now = at.astimezone(_tz()) if at else now_local()
     today = now.date()
     monday = monday_of(today)
     saturday = monday + timedelta(days=5)
     sunday = monday + timedelta(days=6)
     cutoff = week_cutoff_end(monday)
-    sat_ok, _ = is_pickup_date_available(saturday, now)
     sun_ok, _ = is_pickup_date_available(sunday, now)
-    open_same = sat_ok or sun_ok
+    sun_is_market = is_market_sunday(sunday)
 
-    tz_name = Config.TIMEZONE.split('/')[-1]
-    if not sunday_pickup_enabled():
-        if open_same:
+    nxt = next_open_market_date(now)
+    if nxt is not None:
+        nxt_label = f"{nxt.strftime('%A, %B')} {nxt.day}"
+    if sun_ok:
+        msg = (
+            f"Order anytime for market pickup. Orders for this Sunday’s market "
+            f"({sunday.strftime('%B')} {sunday.day}) close "
+            f"{cutoff_display()} Central."
+        )
+    elif nxt is not None:
+        if sun_is_market:
             msg = (
-                f"Order anytime. Same-weekend Saturday pickup is available "
-                f"through {cutoff_display()} ({tz_name})."
+                f"Orders for this Sunday’s market closed {cutoff_display()} "
+                f"Central. The next market pickup you can order for is "
+                f"{nxt_label}."
             )
         else:
             msg = (
-                f"Same-weekend pickup has closed (cutoff was {cutoff_display()}). "
-                f"You can still order for a future Saturday."
+                f"Order anytime for market pickup. The next market pickup you "
+                f"can order for is {nxt_label}."
             )
-    elif open_same:
-        msg = (
-            f"Order anytime. Same-weekend pickup (Sat/Sun) is available "
-            f"through {cutoff_display()} ({tz_name})."
-        )
     else:
         msg = (
-            f"Same-weekend pickup has closed (cutoff was {cutoff_display()}). "
-            f"You can still order for a future Saturday or Sunday."
+            "Next market dates are coming soon. Check back here or follow us "
+            "on Instagram for the next Triangle Farmers Market dates."
         )
 
     return {
-        "same_week_open": open_same,
+        "same_week_open": sun_ok,
         "message": msg,
         "cutoff": cutoff.isoformat(),
         "saturday": saturday.isoformat(),
         "sunday": sunday.isoformat(),
+        "next_open_date": nxt.isoformat() if nxt else "",
+        "market_dates_coming_soon": nxt is None,
     }
 
 
 def window_status(at: Optional[datetime] = None) -> tuple[bool, str]:
     """
-    Compatibility helper. Cookie ordering is always open.
-    Message explains same-week pickup availability.
+    Compatibility helper. Returns (any market date open, message).
     """
     status = same_week_status(at)
-    return True, status["message"]
+    return bool(status["next_open_date"]), status["message"]
 
 
 def is_order_window_open(at: Optional[datetime] = None) -> bool:
-    """Orders are always accepted."""
-    return True
+    """True while at least one listed market Sunday can still be ordered for."""
+    return next_open_market_date(at) is not None
 
 
 def cutoff_display() -> str:

@@ -52,13 +52,9 @@
     </ul>
     <section class="info">
       {% if market_dates_active %}
-      <p><strong>Find us at the {{ sunday_market.name }}: {{ market_dates_amp }}, {{ market_hours }}.</strong> 722 W. 46th St., card only.</p>
+      <p><strong>Find us at the {{ sunday_market.name }}: {{ market_dates_amp }}, {{ market_hours }}.</strong> {{ sunday_market.place }}, 722 W. 46th St.</p>
       {% endif %}
-      {% if sunday_pickup_enabled %}
-      <p>Order online for Saturday or Sunday cottage pickup or local delivery.{% if market_dates_active %} Market Sundays are pickup only.{% endif %}</p>
-      {% else %}
-      <p>Order online for Saturday cottage pickup or local delivery.</p>
-      {% endif %}
+      <p>Order online for pickup at the market. Pickup only, card only, no sampling.{% if not market_dates_active %} Next market dates coming soon.{% endif %}</p>
     </section>
     <footer>&copy; Scratch Cookie Cottage, Austin, TX</footer>
   </main>
