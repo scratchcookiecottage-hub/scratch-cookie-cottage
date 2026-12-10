@@ -27,7 +27,7 @@ SC_HERO_MD5 = "d8220a9ef9fe872a3e6d53a2ced8f1e9"  # landscape crop of sc-portrai
 UNCHANGED = {
     IMAGES / "blog" / "salted-caramel-pecan-cookie-dough-before-baking.jpg": "c8f20f61f275bf67f2d805bc93859b92",
     IMAGES / "blog" / "how-to-keep-cookies-fresh-austin.jpg": "525c70b4b2d8ba5ffb507a2d6e28bb11",
-    IMAGES / "minis" / "salted_caramel.jpg": "91acbc09345907b0f8c7e375f3c88f08",
+    IMAGES / "minis" / "salted_caramel.jpg": "7019321b14199f64d22d519ebae4e06d",  # Dec 9 minis re-crop like CC (was 91acbc09)
 }
 SC_ALT = (
     "Overhead view of a salted caramel chocolate pecan cookie with pecan "
