@@ -53,6 +53,10 @@ COOKIE_SIDE = 16
 COOKIE_TOP = 6
 COOKIE_GAP = 5
 MIN_PT = 6.0
+# Single line spacing for the ingredient fallback (glyph box is 0.925 em).
+# candy cane limited run (Dec 2026): remove with the candy cane label block.
+TIGHT_INGREDIENT_FACTOR = 1.0
+TIGHT_GAP_PX = 2
 CONTAINS_MIN_PT = 7.0
 DISCLOSURE_MIN_PT = 7.0
 TITLE_MIN_PT = 12.0
@@ -519,6 +523,44 @@ def cookie_label_plan(flavor: dict, *, size=None, count=None) -> dict:
             if needed <= available + 0.5:
                 ingredient_runs, _end = take("ingredients", ing_lines, FONT_R, ing_size, region_top)
                 ingredients_included = True
+    # --- candy cane limited run (Dec 2026) fallback: remove with the block ---
+    # in labels/generate_labels.py. Only a flavor that opts in with
+    # "tight_ingredients_fallback" and whose ingredients the normal layout
+    # above dropped reaches this code. Every existing label prints its
+    # ingredients normally, so their output is unchanged.
+    if (
+        ingredients
+        and not ingredients_included
+        and flavor.get("tight_ingredients_fallback")
+        and len(title_lines) == 1
+    ):
+        # The longer candy cane list needs 3 lines, a few px too tall at the
+        # usual 1.08 line spacing. Retry at 6 pt with single spacing (1.0 x
+        # 6 pt, still above the 0.925 em glyph box, so lines do not touch).
+        ing_choice = _choose_lines(ingredients, FONT_R, (MIN_PT,), content_w, 8)
+        if ing_choice is not None:
+            ing_lines, ing_size = ing_choice
+            tight = _lead(ing_size, TIGHT_INGREDIENT_FACTOR)
+            # The block's drawn height is (n-1) line steps plus the last
+            # line's glyph box (0.925 em), not n full steps.
+            glyph = (ASCENT + DESCENT) * ing_size / PX
+            drawn = (len(ing_lines) - 1) * tight + glyph
+            if drawn <= available + COOKIE_GAP - TIGHT_GAP_PX + 0.5:
+                # Centre the block in the space between Contains and the
+                # cross-contact line, keeping at least TIGHT_GAP_PX.
+                span_top = region_top - COOKIE_GAP
+                span_bottom = region_bottom + COOKIE_GAP
+                cursor = max(
+                    span_top + TIGHT_GAP_PX,
+                    (span_top + span_bottom - drawn) / 2,
+                )
+                for text in ing_lines:
+                    ingredient_runs.append(
+                        _line_run("ingredients", text, FONT_R, ing_size, cursor, COOKIE_SIDE)
+                    )
+                    cursor += tight
+                ingredients_included = True
+    # --- end candy cane limited run fallback --------------------------------
     lines.extend(ingredient_runs)
 
     if cross_lines and cross_top is not None:
