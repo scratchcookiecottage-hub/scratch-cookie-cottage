@@ -1454,10 +1454,16 @@ def _label_rows_for_batch(selected: str) -> tuple[list[dict], int]:
 @admin_required
 def admin_print_labels():
     selected = _selected_batch()
-    rows, cookie_total = _label_rows_for_batch(selected)
+    # Custom label rows always start at 0. The ordered count is shown for
+    # reference only ("Use ordered" fills it in), so a custom print never
+    # picks up this week's orders by default.
+    rows, _ordered_total = _label_rows_for_batch(selected)
+    for row in rows:
+        row["qty"] = 0
+    cookie_total = 0
     order_count = len(list_orders(batch_week=selected))
-    total = cookie_total + order_count
-    sheets = (total + 9) // 10 if total else 0
+    total = cookie_total
+    sheets = 0
     return render_template(
         "admin/print_labels.html",
         rows=rows,
@@ -1520,6 +1526,123 @@ def admin_print_labels_pdf():
         as_attachment=not _pdf_inline(),
         download_name=filename,
     )
+
+
+def _label_extra_flavors() -> dict:
+    """Seasonal and limited-run label flavors that are not store products."""
+    extra = {}
+    seasonal_flavor = seasonal_label_flavor()
+    if seasonal_flavor:
+        extra[SEASONAL_ID] = seasonal_flavor
+    # --- candy cane limited run (Dec 2026), label only ---
+    from labels.generate_labels import candy_cane_label_flavors
+
+    extra.update(candy_cane_label_flavors())
+    # --- end candy cane limited run ---
+    return extra
+
+
+def _label_pdf_response(pdf: bytes, filename: str):
+    return send_file(
+        BytesIO(pdf),
+        mimetype="application/pdf",
+        as_attachment=not _pdf_inline(),
+        download_name=filename,
+    )
+
+
+def _custom_label_qty() -> dict[str, int]:
+    """Quantities typed on the custom rows. A missing or blank qty is 0.
+
+    Unlike _label_rows_for_batch, this never falls back to the ordered count,
+    and it never reads orders at all.
+    """
+    catalog = dict(store_catalog(include_inactive=True))
+    # --- candy cane limited run (Dec 2026), label only ---
+    from labels.generate_labels import candy_cane_label_flavors
+
+    catalog.update(candy_cane_label_flavors())
+    # --- end candy cane limited run ---
+    qty_map = {}
+    for cookie_id in catalog:
+        raw = request.values.get(f"qty_{cookie_id}")
+        try:
+            qty = int(str(raw).strip()) if raw is not None and str(raw).strip() else 0
+        except ValueError:
+            qty = 0
+        qty_map[cookie_id] = max(0, min(qty, 500))
+    return qty_map
+
+
+# Two separate print paths (Dec 16, 2026). Neither can produce the other
+# kind of label: the custom path never loads orders, and the orders path
+# never reads flavor quantities. The old combined /admin/print/labels.pdf
+# stays as it was for old links and bookmarks only; the Print labels page
+# no longer submits to it.
+
+
+@app.route("/admin/print/custom-labels.pdf")
+@admin_required
+def admin_print_custom_labels_pdf():
+    """Custom flavor labels only, exactly the quantities entered. No orders."""
+    selected = _selected_batch()
+    qty_map = _custom_label_qty()
+    if sum(qty_map.values()) <= 0:
+        flash("Enter at least one custom label to print.", "error")
+        return redirect(url_for("admin_print_labels", batch=selected))
+    try:
+        from labels.thermal import build_labels_pdf
+
+        pdf = build_labels_pdf(
+            qty_map,
+            title=f"Scratch Cookie Cottage custom labels — {batch_week_label(selected)}",
+            extra_flavors=_label_extra_flavors(),
+            order_slips=[],
+            size=request.values.get("size"),
+            count=request.values.get("count"),
+        )
+    except ImportError:
+        flash(
+            "Label printing needs the reportlab package. "
+            "In a PythonAnywhere Bash console run: pip install reportlab",
+            "error",
+        )
+        return redirect(url_for("admin_print_labels", batch=selected))
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("admin_print_labels", batch=selected))
+    return _label_pdf_response(pdf, "custom-labels-4x2.pdf")
+
+
+@app.route("/admin/print/order-labels.pdf")
+@admin_required
+def admin_print_order_labels_pdf():
+    """Packing labels for the open paid orders in the batch. No flavor labels."""
+    selected = _selected_batch()
+    slips = _order_slip_payloads(list_orders(batch_week=selected))
+    if not slips:
+        flash("There are no open paid orders in this batch to print.", "error")
+        return redirect(url_for("admin_print_labels", batch=selected))
+    try:
+        from labels.thermal import build_labels_pdf
+
+        # An empty qty map means no cookie labels are queued.
+        pdf = build_labels_pdf(
+            {},
+            title=f"Scratch Cookie Cottage order labels — {batch_week_label(selected)}",
+            order_slips=slips,
+        )
+    except ImportError:
+        flash(
+            "Label printing needs the reportlab package. "
+            "In a PythonAnywhere Bash console run: pip install reportlab",
+            "error",
+        )
+        return redirect(url_for("admin_print_labels", batch=selected))
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("admin_print_labels", batch=selected))
+    return _label_pdf_response(pdf, "order-labels-4x2.pdf")
 
 
 @app.route("/admin/print/stickers.pdf")
