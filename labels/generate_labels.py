@@ -29,6 +29,50 @@ DISCLOSURE = (
 
 CROSS_CONTACT = "Made in a kitchen that also processes peanuts and tree nuts."
 
+# --- Limited-run label only: crushed candy cane Mac (Dec 2026) -------------
+# Mike, Dec 16 2026: this week only, a limited run of White Chocolate
+# Macadamia with crushed candy cane, printed as a SEPARATE label
+# ("Push it as a separate label that we can print"). The regular Macadamia
+# White Chocolate label (single and Minis) is not changed.
+#
+# This block is label-only. It is offered on the admin Print labels page as
+# its own quantity row (qty_candy_cane_mac) and is never added to the store
+# catalog, so no customer-facing page shows it.
+#
+# TO REMOVE AFTER THE RUN: set CANDY_CANE_LABEL_ENABLED = False (the row and
+# the label disappear), or delete this block and the marked
+# "candy cane limited run" lines in app.py, plus
+# tests/test_candy_cane_label_1216.py.
+CANDY_CANE_LABEL_ENABLED = True
+CANDY_CANE_LABEL_KEY = "candy_cane_mac"  # admin form field: qty_candy_cane_mac
+CANDY_CANE_LABEL_ROW_NAME = "Candy Cane Macadamia White Chocolate (limited run, label only)"
+CANDY_CANE_LABEL = {
+    "id": "candy-cane-macadamia-white-chocolate",
+    # The full name "Candy Cane Macadamia White Chocolate" wraps to two
+    # title lines on the 4x2, which leaves no room for the ingredients, so
+    # the shorter name is printed.
+    "name": "Candy Cane White Choc Mac",
+    "contains": "Contains: Wheat, Eggs, Milk, Soy, Tree nuts (Macadamia, Almonds)",
+    "ingredients": (
+        "Unbleached Flour, Sugar, Butter, Macadamia Nuts, White Chocolate, "
+        "Brown Sugar, Eggs, Crushed Candy Cane (Sugar, Corn Syrup, Natural "
+        "Flavors, Red 40, Yellow 5), Milk Powder, Salt, Vanilla Bean Extract, "
+        "Almond Extract, Vanilla Bean."
+    ),
+    # Opt in to the 6 pt single-spacing ingredient fallback in
+    # labels/thermal.py, used only if the normal layout would drop the
+    # ingredients. Remove together with this block.
+    "tight_ingredients_fallback": True,
+}
+
+
+def candy_cane_label_flavors() -> dict:
+    """Extra label flavors for the admin print route; empty once removed."""
+    if not CANDY_CANE_LABEL_ENABLED:
+        return {}
+    return {CANDY_CANE_LABEL_KEY: dict(CANDY_CANE_LABEL)}
+# --- end limited-run candy cane label ---------------------------------------
+
 # White Miso Peanut Butter recipe text (batch formula, includes almond extract).
 # Allergens below are rebuilt from this string so almond extract stays
 # declared as Tree nuts (Almonds).

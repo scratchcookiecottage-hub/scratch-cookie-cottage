@@ -1417,7 +1417,14 @@ def _order_slip_payloads(orders: list[dict]) -> list[dict]:
 def _label_rows_for_batch(selected: str) -> tuple[list[dict], int]:
     orders = list_orders(batch_week=selected)
     counts = aggregate_cookie_counts(orders)
-    catalog = store_catalog(include_inactive=True)
+    catalog = dict(store_catalog(include_inactive=True))
+    # --- candy cane limited run (Dec 2026), label only: remove with the block
+    # in labels/generate_labels.py (set CANDY_CANE_LABEL_ENABLED = False). ---
+    from labels.generate_labels import CANDY_CANE_LABEL_ROW_NAME, candy_cane_label_flavors
+
+    for label_key in candy_cane_label_flavors():
+        catalog[label_key] = {"name": CANDY_CANE_LABEL_ROW_NAME}
+    # --- end candy cane limited run ---
     rows = []
     total = 0
     for cookie_id, info in catalog.items():
@@ -1483,6 +1490,11 @@ def admin_print_labels_pdf():
         seasonal_flavor = seasonal_label_flavor()
         if seasonal_flavor:
             extra[SEASONAL_ID] = seasonal_flavor
+        # --- candy cane limited run (Dec 2026), label only ---
+        from labels.generate_labels import candy_cane_label_flavors
+
+        extra.update(candy_cane_label_flavors())
+        # --- end candy cane limited run ---
         pdf = build_labels_pdf(
             qty_map,
             title=f"Scratch Cookie Cottage labels — {batch_week_label(selected)}",
