@@ -7,8 +7,24 @@
 
   <h1>Print labels</h1>
   <p class="lead">{{ batch_label }} · {{ order_count }} open order(s)</p>
-  <p>Counts start from this week’s bake sheet. Change a number if you need extra labels or fewer, then use <strong>Cookie label (single)</strong> or <strong>Mini pack label (8 ct)</strong>.</p>
-  <p>The PDF is one label per page for the MUNBYN: <strong>packing labels for each open order</strong>, then the cookie labels. Picked up, delivered, cancelled, and cleared orders are left out. A packing label shows the customer, order number, pickup, market, or delivery, the date, and the items. A long order continues on the next label (1 of 2, 2 of 2) instead of dropping items. Address, phone, and payment stay on the order list.</p>
+  <p>Two separate prints. <strong>Print paid orders</strong> prints only the packing labels for this batch’s open paid internet orders. <strong>Print custom labels</strong> prints only the flavor labels you enter below, with no order labels attached. Picked up, delivered, cancelled, and cleared orders are left out of the order labels.</p>
+
+  <section id="paid-orders" aria-labelledby="paid-orders-title">
+  <form id="orders-label-form" method="get" action="{{ url_for('admin_print_order_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
+    <input type="hidden" name="batch" value="{{ selected_batch }}">
+    <h2 id="paid-orders-title" style="font-size:1.2rem; margin:0 0 6px;">Print paid orders</h2>
+    <p style="margin:0 0 12px;">Packing labels for the open paid internet orders in this batch: <strong>{{ order_label_count }}</strong> order(s), one packing label each (a long order can continue on a second label). No flavor or custom labels. A packing label shows the customer, order number, pickup or market, the date, and the items.</p>
+    <div class="btn-row" style="justify-content:flex-start;">
+      <button class="btn" type="button" id="orders-print">Print paid orders</button>
+      <button class="btn secondary" type="submit" id="orders-preview">Preview order labels</button>
+    </div>
+    <p style="margin:12px 0 0; color:var(--muted);">Outside the SCC Admin app, Preview downloads the PDF.</p>
+  </form>
+  </section>
+
+  <section id="custom-labels" aria-labelledby="custom-labels-title">
+  <h2 id="custom-labels-title" style="margin-top:36px;">Print custom labels</h2>
+  <p>Any flavor, any quantity, with no website orders attached. Every row starts at 0. Enter how many labels of each flavor you want, then use <strong>Cookie label (single)</strong> or <strong>Mini pack label (8 ct)</strong>. The number you enter is the number of labels printed.</p>
 
   <div class="panel" style="text-align:left; max-width:560px;">
     <table class="admin-table" style="margin:0;">
@@ -43,42 +59,42 @@
     </table>
 
     <p style="margin:16px 0 8px;">
-      <strong>Cookie labels:</strong> <span id="cookie-labels">{{ cookie_labels }}</span>
-      &nbsp;·&nbsp;
-      <strong>Packing labels:</strong> {{ order_label_count }}
+      <strong>Custom labels:</strong> <span id="cookie-labels">{{ cookie_labels }}</span>
       &nbsp;·&nbsp;
       <strong>Pages:</strong> <span id="label-pages">{{ total_labels }}</span>
-      <span style="color:var(--muted);"> (4×2 in, one label per page)</span>
+      <span style="color:var(--muted);"> (4×2 in, one label per page, no order labels)</span>
     </p>
 
     <div class="btn-row" style="justify-content:flex-start; margin-top:16px;">
-      <button class="btn secondary" type="button" id="reset-ordered">Reset to ordered</button>
+      <button class="btn secondary" type="button" id="reset-ordered">Use ordered counts</button>
+      <button class="btn secondary" type="button" id="clear-qty">Clear to 0</button>
     </div>
   </div>
 
-  <form id="regular-label-form" method="get" action="{{ url_for('admin_print_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
+  <form id="regular-label-form" method="get" action="{{ url_for('admin_print_custom_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
     <input type="hidden" name="batch" value="{{ selected_batch }}">
     <input type="hidden" name="size" value="regular">
     <input type="hidden" name="count" value="1">
     <h2 style="font-size:1.2rem; margin:0 0 6px;">Cookie label (single)</h2>
-    <p style="margin:0 0 12px;">Prints “Regular, 1 ct” on the 4×2 cottage-food label. No net weight.</p>
+    <p style="margin:0 0 12px;">Prints “Regular, 1 ct” on the 4×2 cottage-food label. No net weight. No order labels.</p>
     <div class="btn-row" style="justify-content:flex-start;">
-      <button class="btn" type="button" id="regular-print">Print</button>
+      <button class="btn" type="button" id="regular-print">Print custom labels</button>
       <button class="btn secondary" type="submit" id="regular-preview">Preview</button>
     </div>
   </form>
 
-  <form id="mini-label-form" method="get" action="{{ url_for('admin_print_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
+  <form id="mini-label-form" method="get" action="{{ url_for('admin_print_custom_labels_pdf') }}" class="panel" style="text-align:left; max-width:560px;">
     <input type="hidden" name="batch" value="{{ selected_batch }}">
     <input type="hidden" name="size" value="mini">
     <input type="hidden" name="count" value="8">
     <h2 style="font-size:1.2rem; margin:0 0 6px;">Mini pack label (8 ct)</h2>
-    <p style="margin:0 0 12px;">Prints “Mini, 8 ct”. One flavor per pack. No net weight.</p>
+    <p style="margin:0 0 12px;">Prints “Mini, 8 ct”. One flavor per pack. No net weight. No order labels.</p>
     <div class="btn-row" style="justify-content:flex-start;">
-      <button class="btn" type="button" id="mini-print">Print</button>
+      <button class="btn" type="button" id="mini-print">Print custom mini labels</button>
       <button class="btn secondary" type="submit" id="mini-preview">Preview</button>
     </div>
   </form>
+  </section>
 
   <p style="margin-top:4px; color:var(--muted); max-width:560px;">
     MUNBYN 4×2 in roll. Run label-gap calibration once.
@@ -123,7 +139,6 @@
 (function () {
   var inputs = document.querySelectorAll(".label-qty");
   var pagesEl = document.getElementById("label-pages");
-  var extra = {{ order_label_count|int }};
   var cookieEl = document.getElementById("cookie-labels");
   var ordered = {};
   {% for row in rows %}
@@ -139,7 +154,7 @@
       cookies += n;
     });
     if (cookieEl) cookieEl.textContent = cookies;
-    if (pagesEl) pagesEl.textContent = cookies + extra;
+    if (pagesEl) pagesEl.textContent = cookies;
     syncQty();
   }
 
@@ -190,6 +205,15 @@
       refresh();
     });
   }
+  var clear = document.getElementById("clear-qty");
+  if (clear) {
+    clear.addEventListener("click", function () {
+      inputs.forEach(function (el) {
+        el.value = 0;
+      });
+      refresh();
+    });
+  }
   refresh();
 
   ["regular-label-form", "mini-label-form"].forEach(function (id) {
@@ -220,6 +244,18 @@
       },
       extraPrints: [
         {
+          button: document.getElementById("orders-print"),
+          downloadButton: document.getElementById("orders-preview"),
+          url: function () {
+            var form = document.getElementById("orders-label-form");
+            var params = new URLSearchParams(new FormData(form));
+            params.set("inline", "1");
+            var pdf = new URL(form.getAttribute("action") || form.action, window.location.href);
+            pdf.search = params.toString();
+            return pdf.toString();
+          },
+        },
+        {
           button: document.getElementById("mini-print"),
           downloadButton: document.getElementById("mini-preview"),
           url: function () {
@@ -236,7 +272,7 @@
       ],
     });
   } else {
-    ["regular-print", "mini-print"].forEach(function (id) {
+    ["orders-print", "regular-print", "mini-print"].forEach(function (id) {
       var button = document.getElementById(id);
       if (button) button.addEventListener("click", directUnavailable);
     });
