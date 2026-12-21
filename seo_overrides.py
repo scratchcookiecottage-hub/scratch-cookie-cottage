@@ -37,14 +37,14 @@ POST_SEO: dict[str, dict[str, str]] = {
         "title": "Small-Batch Cookies in Austin: What It Really Means",
         "description": (
             "What “small batch” means to us: mixing from scratch, a weekly bake, and "
-            "cookies made for pickup at the Triangle Farmers Market in Austin."
+            "cookies made for Sunday local delivery in the Austin / West Lake Hills area."
         ),
     },
     "fresh-cookie-delivery-austin": {
-        "title": "Austin Cookie Orders: How Market Pickup Works",
+        "title": "Austin Cookie Delivery: How Sunday Orders Work",
         "description": (
-            "Order small-batch cookies online for pickup at the Triangle Farmers Market "
-            "in Austin. Pickup only, card only. See how the Wednesday cutoff works."
+            "Order small-batch cookies online for Sunday local delivery in Austin and "
+            "West Lake Hills. See how the Wednesday cutoff and Sunday delivery work."
         ),
     },
     "corporate-cookies-austin": {
@@ -69,12 +69,12 @@ POST_SEO: dict[str, dict[str, str]] = {
         ),
     },
     # Title is intentionally NOT overridden (Mike: Triangle post title stays as is).
-    # Only the stale "first appearance Sun, Nov 15" description is replaced, with
-    # date-free wording so the Dec 21 revert does not need to touch it.
+    # Market appearances ended with the Dec 20, 2026 market; ordering is now
+    # Sunday local delivery only.
     "triangle-farmers-market-austin": {
         "description": (
-            "Find Scratch Cookie Cottage at the Triangle Farmers Market in Austin: all "
-            "four flavors plus Minis Packs, 10am-2pm at Triangle Commons Pocket Park."
+            "Scratch Cookie Cottage at the Triangle Farmers Market in Austin. There are "
+            "no more farmers markets for the rest of 2026; we offer Sunday local delivery."
         ),
     },
 }
@@ -192,9 +192,9 @@ POST_ANSWER: dict[str, str] = {
         "milder, slightly sweeter kind."
     ),
     "fresh-cookie-delivery-austin": (
-        "Choose your cookies on the order page, pick a market Sunday, and pay by card. "
-        "Pickup is at the Triangle Farmers Market. Orders for each Sunday close "
-        "Wednesday at 11:59 PM Central; after that, pick the next market date."
+        "Choose your cookies on the order page, pick a Sunday, enter your delivery "
+        "address, and pay by card. We deliver on Sundays only. Orders for each Sunday "
+        "close Wednesday at 11:59 PM Central; after that, pick the next Sunday."
     ),
     "small-batch-cookies-austin": (
         "For us, small batch means every cookie is mixed, scooped and baked from scratch "
@@ -255,13 +255,13 @@ POST_FAQ: dict[str, list[tuple[str, str]]] = {
     "fresh-cookie-delivery-austin": [
         (
             "When do weekend orders close?",
-            "Orders for each market Sunday close Wednesday at 11:59 PM Central. After "
-            "that you can still order for the next market date.",
+            "Orders for each Sunday close Wednesday at 11:59 PM Central. After "
+            "that you can still order for the next Sunday.",
         ),
         (
-            "Where do I pick up my order?",
-            "At the Triangle Farmers Market, Triangle Commons Pocket Park, 722 W. 46th "
-            "St., Austin, Sundays 10am to 2pm. Pickup only, card only, no sampling.",
+            "Is there a minimum for local delivery?",
+            "Sunday local delivery is available on cookie totals of $20 or more within "
+            "the ZIP codes listed on the order page, including 78751.",
         ),
     ],
     "small-batch-cookies-austin": [
@@ -302,9 +302,9 @@ POST_FAQ: dict[str, list[tuple[str, str]]] = {
             "quantity and preferred flavors.",
         ),
         (
-            "Where do I pick up an online order?",
-            "At the Triangle Farmers Market, Triangle Commons Pocket Park, 722 W. 46th "
-            "St., Austin, Sundays 10am to 2pm. Pickup only, card only, no sampling.",
+            "Can you deliver to my office?",
+            "Sunday local delivery is available on cookie totals of $20 or more within "
+            "the ZIP codes listed on the order page.",
         ),
     ],
 }
@@ -320,19 +320,17 @@ def page_faq(path: str, ctx: dict) -> list[tuple[str, str]]:
 
     money = ctx["money"]
     if path == "/order":
-        m = ctx["sunday_market"]
-        place = f"{m['name']}, {m['place']}, {m['address']}, Sundays {ctx['market_hours']}"
         items = [
             (
-                "How do I order cookies for pickup in Austin?",
-                "Choose your cookies, pick a market Sunday, and pay by card when you "
-                f"place the order. Pickup is at the {place}. Pickup only, card only, "
-                "no sampling.",
+                "How do I order cookies for Sunday delivery in Austin?",
+                "Choose your cookies, pick a Sunday, enter your delivery ZIP code and "
+                "street address, and pay by card when you place the order. We deliver "
+                "on Sundays only.",
             ),
             (
                 "When do orders close?",
-                "Orders for each market Sunday close Wednesday at 11:59 PM Central. "
-                "After that, choose the next market date.",
+                "Orders for each Sunday close Wednesday at 11:59 PM Central. "
+                "After that, choose the next Sunday.",
             ),
             (
                 "How much do the cookies cost?",
@@ -342,44 +340,30 @@ def page_faq(path: str, ctx: dict) -> list[tuple[str, str]]:
                 "of a single flavor.",
             ),
             (
-                "Do you deliver or offer cottage pickup?",
-                "No. All orders are pickup only at the Triangle Farmers Market.",
+                "Do you deliver?",
+                f"Yes. Sunday local delivery is the only way to order, and it is available "
+                f"on cookie totals of {money(ctx['delivery_min'])} or more within the "
+                "delivery ZIP codes shown on the map on this page, including 78751. "
+                "The delivery fee is shown on the order form before you pay.",
+            ),
+            (
+                "Can I pick up at a farmers market or at the cottage?",
+                "No. There are no more farmers markets for the rest of 2026, and we are "
+                "currently offering Sunday local delivery only.",
             ),
         ]
-        if ctx.get("market_dates_active"):
-            items.append(
-                (
-                    "When are you at the Triangle Farmers Market?",
-                    f"{ctx['market_dates']}, {ctx['market_hours']}, at the {m['name']}, "
-                    f"{m['place']}, {m['address']}. Pickup only, card only, no sampling.",
-                )
-            )
-        else:
-            items.append(
-                (
-                    "When are the next market dates?",
-                    "The next Triangle Farmers Market dates are coming soon.",
-                )
-            )
         return items
 
-    if path == "/markets" and ctx.get("market_dates_active") and not ctx.get("markets_paused"):
-        m = ctx["sunday_market"]
+    if path == "/markets":
         return [
             (
-                "Where can I get Scratch Cookie Cottage cookies at the Triangle Farmers Market?",
-                f"At the {m['name']}: {m['place']}, {m['address']}, on {ctx['market_dates']}, "
-                f"{ctx['market_hours']}.",
+                "Are you at any farmers markets?",
+                "No. There are no more farmers markets for the rest of 2026.",
             ),
             (
-                "Can I order ahead for market pickup?",
-                "Yes. Order online and pick up at the market. Orders for each Sunday "
+                "How can I get Scratch Cookie Cottage cookies now?",
+                "Order online for Sunday local delivery. Orders for each Sunday "
                 "close Wednesday at 11:59 PM Central.",
-            ),
-            (
-                "Is the market pickup only?",
-                "Yes. Pickup only, card only, no sampling. We do not offer cottage "
-                "pickup or delivery.",
             ),
         ]
 

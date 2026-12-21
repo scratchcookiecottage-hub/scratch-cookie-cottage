@@ -10,7 +10,7 @@
     <p><strong>Name:</strong> {{ order.customer_name }}</p>
     {# Market orders are stored as "pickup" with a "MARKET PICKUP:" kitchen note. Orders placed before
        market-only ordering (cottage pickup or delivery) still render below. #}
-    {% set is_market_order = (order.notes or '').upper().startswith('MARKET PICKUP') or (order.pickup_day == 'sunday' and is_market_date(order.pickup_date)) %}
+    {% set is_market_order = order.fulfillment != 'delivery' and ((order.notes or '').upper().startswith('MARKET PICKUP') or (order.pickup_day == 'sunday' and is_market_date(order.pickup_date))) %}
     {% set legacy_delivery = order.fulfillment == 'delivery' %}
     <p>
       <strong>{% if legacy_delivery %}Delivery day:{% else %}Pickup day:{% endif %}</strong>
@@ -27,7 +27,8 @@
     <p>Pickup is at our cottage. We’ll email you the address.</p>
     {% endif %}
     {% if legacy_delivery %}
-    <p><strong>Fulfillment:</strong> {{ order.fulfillment | capitalize }}</p>
+    <p><strong>Fulfillment:</strong> Sunday local delivery</p>
+    <p>We’ll deliver your cookies to the address below on your delivery Sunday.</p>
     {% if order.address %}
       <p><strong>Address:</strong> {{ order.address }}</p>
     {% endif %}

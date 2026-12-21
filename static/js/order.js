@@ -6,13 +6,23 @@
   const priceSixPack = parseInt(form.dataset.priceSixPack || "2200", 10);
   const priceMinisPack = parseInt(form.dataset.priceMinisPack || "1000", 10);
   const minisPerPack = parseInt(form.dataset.minisPerPack || "8", 10);
+  const deliveryFee = parseInt(form.dataset.deliveryFee || "0", 10);
+  const deliveryMin = parseInt(form.dataset.deliveryMin || "2000", 10);
 
   const subtotalEl = document.getElementById("subtotal-display");
+  const deliveryEl = document.getElementById("delivery-display");
   const totalEl = document.getElementById("total-display");
   const packSumEl = document.getElementById("pack-sum");
   const packHintEl = document.getElementById("pack-hint");
   const singleSumEl = document.getElementById("single-sum");
   const minisSumEl = document.getElementById("minis-sum");
+
+  let allowedZips = [];
+  try {
+    allowedZips = JSON.parse(form.dataset.allowedZips || "[]");
+  } catch (e) {
+    allowedZips = [];
+  }
 
   // ── Totals ──────────────────────────────────────────────
 
@@ -28,6 +38,14 @@
     return total;
   }
 
+  function currentSubtotal() {
+    const singleTotal = sumInputs("single");
+    const packTotal = sumInputs("pack");
+    const minisTotal = sumInputs("minis");
+    const packs = Math.floor(packTotal / 6);
+    return singleTotal * priceIndividual + packs * priceSixPack + minisTotal * priceMinisPack;
+  }
+
   function recalc() {
     const singleTotal = sumInputs("single");
     const packTotal = sumInputs("pack");
@@ -35,10 +53,29 @@
     const packs = Math.floor(packTotal / 6);
     const packRemainder = packTotal % 6;
 
-    let subtotal = singleTotal * priceIndividual + packs * priceSixPack + minisTotal * priceMinisPack;
+    // Every order is a Sunday delivery order.
+    const subtotal = currentSubtotal();
+    const fee = deliveryFee;
 
     if (subtotalEl) subtotalEl.textContent = money(subtotal);
-    if (totalEl) totalEl.textContent = money(subtotal);
+    if (deliveryEl) deliveryEl.textContent = money(fee);
+    if (totalEl) totalEl.textContent = money(subtotal + fee);
+
+    const minEl = document.getElementById("delivery-min-feedback");
+    if (minEl) {
+      if (subtotal > 0 && subtotal < deliveryMin) {
+        minEl.textContent =
+          "Delivery needs a cookie total of at least " +
+          money(deliveryMin) +
+          ". Add " +
+          money(deliveryMin - subtotal) +
+          " more.";
+        minEl.className = "pack-hint warn";
+      } else {
+        minEl.textContent = "";
+        minEl.className = "pack-hint";
+      }
+    }
 
     if (singleSumEl) {
       singleSumEl.textContent =
@@ -91,6 +128,42 @@
     }
   }
 
+  // ── Delivery ZIP ────────────────────────────────────────
+
+  const zipInput = document.getElementById("delivery_zip");
+  const zipFeedback = document.getElementById("zip-feedback");
+
+  function digitsZip(value) {
+    return String(value || "").replace(/\D/g, "").slice(0, 5);
+  }
+
+  function zipOk() {
+    const zip = digitsZip(zipInput && zipInput.value);
+    return zip.length === 5 && allowedZips.indexOf(zip) !== -1;
+  }
+
+  function checkZip() {
+    if (!zipFeedback) return;
+    const zip = digitsZip(zipInput && zipInput.value);
+    if (zip.length < 5) {
+      zipFeedback.textContent = "Enter a 5-digit ZIP in our delivery area.";
+      zipFeedback.className = "pack-hint";
+      return;
+    }
+    if (allowedZips.indexOf(zip) !== -1) {
+      zipFeedback.textContent = zip + " is in our delivery area.";
+      zipFeedback.className = "pack-hint ok";
+    } else {
+      zipFeedback.textContent = zip + " is outside our delivery area. See the map below.";
+      zipFeedback.className = "pack-hint warn";
+    }
+  }
+
+  if (zipInput) {
+    zipInput.addEventListener("input", checkZip);
+    zipInput.addEventListener("change", checkZip);
+  }
+
   form.querySelectorAll('input[type="number"]').forEach(function (el) {
     el.addEventListener("input", recalc);
     el.addEventListener("change", recalc);
@@ -107,11 +180,11 @@
     });
   });
 
-  // ── Market pickup date ──────────────────────────────────
+  // ── Sunday delivery date ────────────────────────────────
 
   // Dates are server-rendered radio buttons (locked dates are disabled). The
-  // server re-checks the date and the cutoff on submit; this only gives a
-  // friendlier message than the browser default.
+  // server re-checks the date, the cutoff, the ZIP and the minimum on submit;
+  // this only gives friendlier messages than the browser default.
   const dateLabel = document.getElementById("pickup-selected-label");
 
   form.addEventListener("submit", function (e) {
@@ -119,12 +192,30 @@
     if (!chosen) {
       e.preventDefault();
       if (dateLabel) {
-        dateLabel.textContent = "Please choose an available market pickup date.";
+        dateLabel.textContent = "Please choose an available Sunday delivery date.";
         dateLabel.className = "pack-status warn-box";
         dateLabel.scrollIntoView({ behavior: "smooth", block: "center" });
       }
+      return;
+    }
+    if (zipInput && !zipOk()) {
+      e.preventDefault();
+      checkZip();
+      if (zipFeedback) {
+        zipFeedback.className = "pack-hint warn";
+        zipFeedback.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      zipInput.focus();
+      return;
+    }
+    const minEl = document.getElementById("delivery-min-feedback");
+    if (currentSubtotal() < deliveryMin && minEl) {
+      e.preventDefault();
+      recalc();
+      minEl.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   });
 
+  checkZip();
   recalc();
 })();

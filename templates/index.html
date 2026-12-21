@@ -18,7 +18,7 @@
       Order anytime for {{ fulfillment_phrase }}.
     </p>
     <div class="btn-row">
-      <a class="btn" href="{{ url_for('order') }}">Order for Market Pickup</a>
+      <a class="btn" href="{{ url_for('order') }}">Order for Sunday Delivery</a>
       <a class="btn secondary" href="{{ url_for('story') }}">Our Story</a>
     </div>
   </section>
@@ -95,19 +95,19 @@
   <div class="panel">
     <h2>How Pre-Ordering Works</h2>
     <p>
-      Order online and pick up your cookies at the <strong>{{ sunday_market.name }}</strong>,
-      {{ sunday_market.place }}, {{ sunday_market.address }}.
-      {% if market_dates_active %}
-      We’ll be there <strong>{{ market_dates }}</strong>, {{ market_hours }}.
-      {% else %}
-      We’re there on Sundays, {{ market_hours }}; the next market dates are coming soon.
-      {% endif %}
-      Pickup only, card only, no sampling.
+      Order online and we deliver your cookies to your door on <strong>Sunday</strong>.
+      There are no more farmers markets for the rest of 2026, so we are currently
+      offering Sunday local delivery only.
       Card payment is due when you place the order, then we bake your box.
     </p>
     <p>
+      Sunday delivery is available for orders of {{ delivery_min | money }} or more,
+      to ZIP codes in our delivery area, including 78751 (Hyde Park / North Loop / Triangle).
+      <a href="{{ url_for('order') }}#delivery-section">See the delivery area</a>.
+    </p>
+    <p>
       Order cutoff is <strong>{{ cutoff_display() }} (Central)</strong> for the
-      following Sunday. After the cutoff, choose the next market date.
+      following Sunday. After the cutoff, choose the next Sunday.
     </p>
   </div>
 
