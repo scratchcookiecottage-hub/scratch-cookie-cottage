@@ -153,7 +153,7 @@ class SeoTest(unittest.TestCase):
     @freeze_time("2026-12-09 18:00:00")
     def test_order_has_h2_sections(self):
         html = self.get("/order")
-        for heading in ("Your info", "Market pickup date", "Payment"):
+        for heading in ("Your info", "Sunday delivery date", "Delivery address", "Payment"):
             self.assertIn(f"<h2>{heading}</h2>", html)
         self.assertNotIn("<h3>Payment</h3>", html)
 

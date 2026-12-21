@@ -6,9 +6,9 @@ Flask storefront for **Scratch Cookie Cottage**:
 - **Build-your-own 6-pack** (half dozen) — $22.00  
 - **Minis Pack** — $10.00 (8 minis, one flavor)  
 - Flavors: Brown Butter Chocolate Chip, Macadamia White Chocolate, Salted Caramel Chocolate Pecan, White Miso Peanut Butter  
-- **Order anytime** for pickup at the Triangle Farmers Market (pickup only, card only, no sampling)  
-- **Market dates:** choose a listed market Sunday (`MARKET_SUNDAY_DATES`)  
-- **Weekly cutoff:** after Wednesday 11:59 PM Central, that week's market Sunday is closed  
+- **Order anytime** for Sunday local delivery only (no farmers markets for the rest of 2026)  
+- **Delivery Sundays:** rolling Sundays; the next open Sunday is offered automatically  
+- **Weekly cutoff:** after Wednesday 11:59 PM Central, that week's Sunday is closed  
 - **Stripe** card checkout (embedded on-site) + email receipt  
 - **Admin** bake sheet: cookie counts by flavor, orders, Sat/Sun split  
 - **Merch** via Printify Pop-Up Store (24/7, third-party fulfillment)
@@ -88,27 +88,26 @@ Add image URLs in `config.py` under `salted_caramel` (`img_default` / `img_hover
 
 ## Ordering & weekly pickup cutoff
 
-**Market pickup only** (Dec 9, 2026). The only way to order is pickup at the Triangle Farmers Market, Sundays 10am–2pm, Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751 (near 45th and Guadalupe). Pickup only, card only, no sampling. Cottage pickup and local delivery are gone: the server rejects any `fulfillment` value other than `market` and any date that is not a listed, still-open market Sunday.
+**Sunday delivery only** (Dec 20, 2026). There are no more farmers markets for the rest of 2026. The only way to order is local delivery on a Sunday, on rolling Sundays with no end date. Market pickup, cottage pickup and Saturday delivery are gone: the server rejects fulfillment values other than delivery (a missing value means delivery), any date that is not a Sunday, a missing address, and a ZIP that is not in DELIVERY_ZIPS.
 
-**Prices** (defaults in `config.py`):
+**Prices** (defaults in config.py):
 
-- **Individual cookies** — $4.00 each (`PRICE_INDIVIDUAL_CENTS`, 400)
-- **Build-your-own 6-pack** — $22.00 (`PRICE_SIX_PACK_CENTS`, 2200). The mix must total a multiple of 6 cookies. Each set of 6 is one pack.
-- **Minis Pack** — $10.00 (`PRICE_MINIS_PACK_CENTS`, 1000) for 8 mini cookies (`MINIS_PER_PACK`). One flavor per pack; flavors are not mixed.
+- **Individual cookies** — $4.00 each (PRICE_INDIVIDUAL_CENTS, 400)
+- **Build-your-own 6-pack** — $22.00 (PRICE_SIX_PACK_CENTS, 2200). The mix must total a multiple of 6 cookies. Each set of 6 is one pack.
+- **Minis Pack** — $10.00 (PRICE_MINIS_PACK_CENTS, 1000) for 8 mini cookies (MINIS_PER_PACK). One flavor per pack; flavors are not mixed.
 
-**Market dates.** `Config.MARKET_SUNDAY_DATES` is the one list of orderable dates (default Dec 6, 13 and 20, 2026; override with `MARKET_SUNDAY_DATES` in `.env`, comma-separated ISO Sundays). **Add new dates there to keep taking orders.** After the last listed date (or once its cutoff passes) the order page shows "Next market dates are coming soon", takes no orders, and the rest of the site keeps working. Past dates drop off on their own. An empty list means ordering is closed.
+**Delivery.** Sunday delivery needs a cookie total of at least **$20.00** (DELIVERY_MIN_CENTS, 2000) and a ZIP in DELIVERY_ZIPS (the pre-Dec 9 list, which includes 78751, Hyde Park / North Loop / Triangle). The delivery fee defaults to **$0.00** (DELIVERY_FEE_CENTS); a fee is added to the order and to Stripe checkout only when it is above zero. The delivery area map (templates/_delivery_area.html, static/js/delivery-map.js, static/data/delivery-zips.geojson) is back on /order.
 
-| Order placed | Sun Dec 13 | Sun Dec 20 |
-|--------------|------------|------------|
-| By Wed Dec 9, 11:59 PM Central | **Open** | Open |
-| Thu Dec 10 – Wed Dec 16, 11:59 PM | Closed | **Open** |
-| After Wed Dec 16, 11:59 PM | Closed | Closed (coming soon until new dates are added) |
+| Order placed | Sun Dec 27 | Sun Jan 3 |
+|--------------|------------|-----------|
+| Sun Dec 20 – Wed Dec 23, 11:59 PM Central | **Open** | Open |
+| Thu Dec 24 – Wed Dec 30, 11:59 PM | Closed | **Open** |
 
-The cutoff is Wednesday 11:59 PM Central (`CUTOFF_WEEKDAY` / `CUTOFF_HOUR` / `CUTOFF_MINUTE`, `TIMEZONE`) for the Sunday of that same week. A market Sunday shares its Monday batch key (the Monday before it).
+The cutoff is Wednesday 11:59 PM Central (CUTOFF_WEEKDAY / CUTOFF_HOUR / CUTOFF_MINUTE, TIMEZONE) for the Sunday of that same week. A Sunday shares its Monday batch key (the Monday before it).
 
-**Stored value.** New orders are stored with `fulfillment = "pickup"` (the value the admin pages, packing labels and Android admin app already read), `pickup_day = "sunday"`, the market date in `pickup_date`, an empty `address`, `delivery_fee_cents = 0`, and the kitchen note `MARKET PICKUP: Triangle Farmers Market, 10am-2pm` (packing labels read it as a market handoff). Older `delivery` and cottage-pickup orders keep rendering as before. `DELIVERY_*` and `SUNDAY_PICKUP_ENABLED` are no longer read.
+**Stored value.** New orders are stored as before Dec 9: fulfillment = "delivery", pickup_day = "sunday", the Sunday in pickup_date, the address (with the ZIP appended if missing) and delivery_fee_cents. Older market-pickup and cottage-pickup orders keep rendering as before. Config.MARKET_SUNDAY_DATES is kept only so older market orders still show as Market on packing labels and /success; it no longer controls ordering, and the MARKET_SUNDAY_DATES env var has no effect on what customers can order.
 
-Change `TIMEZONE` / `CUTOFF_*` / `PICKUP_WEEKS_AHEAD` / `MARKET_SUNDAY_DATES` / `PRICE_*` in `.env`.
+Change `TIMEZONE` / `CUTOFF_*` / `PICKUP_WEEKS_AHEAD` / `PRICE_*` / `DELIVERY_MIN_CENTS` / `DELIVERY_FEE_CENTS` in `.env`.
 
 Batch week in admin is based on the **chosen pickup date’s weekend**, not the day the order was placed.
 

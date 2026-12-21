@@ -1,54 +1,17 @@
 {% extends "base.html" %}
-{% if markets_paused %}
-{% set seo_description = "The next Triangle Farmers Market dates for Scratch Cookie Cottage are coming soon. Pickup only, card only, no sampling." %}
-{% else %}
-{% set seo_description = "Find Scratch Cookie Cottage at the " ~ sunday_market.name ~ " in Austin, Sundays " ~ market_hours ~ ". Order ahead for pickup. Pickup only, card only, no sampling." %}
-{% endif %}
-{% block title %}{% if markets_paused %}Farmers Markets{% else %}{{ sunday_market.name }} in Austin{% endif %} — {{ business_name }}{% endblock %}
+{% set seo_description = "There are no more Scratch Cookie Cottage farmers markets for the rest of 2026. Order online for Sunday local delivery in Austin." %}
+{% block title %}Farmers Markets — {{ business_name }}{% endblock %}
 {% block content %}
-{% if markets_paused %}
   <section class="hero hero-compact">
     <p class="eyebrow">Farmers Markets</p>
-    <h1>Next market dates coming soon</h1>
+    <h1>No more farmers markets for the rest of 2026</h1>
     <p class="lead">
-      We’ll post the next Triangle Farmers Market dates here as soon as they are set. Check Instagram <a href="https://www.instagram.com/scratchcookiecottage/" target="_blank" rel="noopener">@scratchcookiecottage</a> for updates.
+      There are no more farmers markets for the rest of 2026.
+      We are currently offering Sunday local delivery only.
+      Order online and we’ll deliver your cookies on Sunday.
     </p>
     <div class="btn-row">
-      <a class="btn" href="{{ url_for('order') }}">Order for Market Pickup</a>
+      <a class="btn" href="{{ url_for('order') }}">Order for Sunday Delivery</a>
     </div>
   </section>
-{% else %}
-  <section class="hero hero-compact">
-    <p class="eyebrow">Farmers Markets</p>
-    <h1>Find us at the Triangle Farmers Market</h1>
-    <p class="lead">
-      We’ll be at the {{ sunday_market.name }} on {{ market_dates }}, {{ market_hours }},
-      {{ sunday_market.place }}, {{ sunday_market.address }}.
-      Order online and pick up your cookies at the market. Pickup only, card only, no sampling.
-    </p>
-    <div class="btn-row">
-      <a class="btn" href="{{ url_for('order') }}">Order for pickup</a>
-    </div>
-  </section>
-
-  {% if markets %}
-    <h2 class="section-title">This season</h2>
-    <div class="market-grid">
-      {% for market in markets %}
-      <article class="panel market-card">
-        <h3 class="script">{{ market.name }}</h3>
-        {% if market.when %}<p class="market-when">{{ market.when }}</p>{% endif %}
-        {% if market.area %}<p>{{ market.area }}</p>{% endif %}
-        {% if market.notes %}<p class="section-note" style="text-align:center;">{{ market.notes }}</p>{% endif %}
-        <div class="btn-row">
-          <a class="btn" href="{{ url_for('order') }}">Order for pickup</a>
-          {% if market.maps_url %}
-            <a class="btn secondary" href="{{ market.maps_url }}" target="_blank" rel="noopener">Directions</a>
-          {% endif %}
-        </div>
-      </article>
-      {% endfor %}
-    </div>
-  {% endif %}
-{% endif %}
 {% endblock %}

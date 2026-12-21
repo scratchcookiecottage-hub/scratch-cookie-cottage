@@ -39,27 +39,23 @@ class Config:
     ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin")
 
     TIMEZONE = os.getenv("TIMEZONE", "America/Chicago")
-    # Weekly order cutoff: after this instant, that week's market Sunday cannot be ordered.
+    # Weekly order cutoff: after this instant, that week's Sunday cannot be ordered.
     # Wednesday=2, hour/minute local to TIMEZONE (CST/CDT for America/Chicago).
     CUTOFF_WEEKDAY = _int("CUTOFF_WEEKDAY", 2)  # Wednesday
     CUTOFF_HOUR = _int("CUTOFF_HOUR", 23)
     CUTOFF_MINUTE = _int("CUTOFF_MINUTE", 59)
-    # How many weeks ahead market dates are offered on the order page
+    # How many weeks of delivery Sundays are offered on the order page
     PICKUP_WEEKS_AHEAD = _int("PICKUP_WEEKS_AHEAD", 8)
 
-    # Market pickup is the ONLY way to order. These are the Sundays the bakery is
-    # at the Triangle Farmers Market (ISO dates, Sundays only; anything else is
-    # ignored). Customers can only order for a date listed here that is still open
-    # under the Wednesday cutoff below. EXTEND THIS LIST to open more dates: after
-    # the last date the order page shows "next market dates coming soon" and takes
-    # no orders. Past dates drop off automatically. Override with
-    # MARKET_SUNDAY_DATES in .env (comma-separated, e.g. 2026-12-13,2026-12-20,
-    # 2027-01-10); set it to an empty value for no dates (ordering closed).
+    # LEGACY (market pickup ended Dec 20, 2026). Ordering is now Sunday local
+    # delivery only, on rolling Sundays. These dates are kept ONLY so older
+    # market-pickup orders still show as "Market" on packing labels, in admin
+    # and on /success. They do not open or close ordering.
     MARKET_SUNDAY_DATES = _iso_date_list(
         "MARKET_SUNDAY_DATES", ["2026-12-06", "2026-12-13", "2026-12-20"]
     )
 
-    # Market details. Pickup only, card only, no sampling.
+    # Market details, kept for older market-pickup orders (labels, /success).
     SUNDAY_MARKET = {
         "name": "Triangle Farmers Market",
         "place": "Triangle Commons Pocket Park",
@@ -83,6 +79,38 @@ class Config:
     # image when it has none. Hard-coded here: no environment variable
     # overrides it.
     SHOW_MINIS_PHOTOS = True
+    DELIVERY_FEE_CENTS = _int("DELIVERY_FEE_CENTS", 0)
+    DELIVERY_MIN_CENTS = _int("DELIVERY_MIN_CENTS", 2000)  # $20.00 cookie subtotal
+    # Local delivery: zips about 20 minutes from 78746 (West Lake Hills).
+    # 78751 (Hyde Park / North Loop / Triangle) was already on this list before
+    # market-pickup-only ordering and stays on it.
+    DELIVERY_ZIPS = {
+        "78701": "Downtown",
+        "78702": "East Austin",
+        "78703": "Tarrytown / Clarksville",
+        "78704": "South Austin / Zilker / Travis Heights",
+        "78705": "UT / West Campus",
+        "78722": "Cherrywood / Delwood",
+        "78730": "Northwest Hills / Steiner Ranch area",
+        "78731": "Northwest Hills",
+        "78733": "Bee Cave Rd / Rob Roy",
+        "78735": "Barton Creek / Lost Creek",
+        "78745": "South Austin",
+        "78746": "West Lake Hills",
+        "78749": "Southwest Austin",
+        "78751": "Hyde Park / North Loop / Triangle",
+        "78756": "Brentwood / Rosedale",
+        "78757": "Allandale / Crestview",
+    }
+
+    @classmethod
+    def normalize_zip(cls, value: str) -> str:
+        digits = "".join(ch for ch in (value or "") if ch.isdigit())
+        return digits[:5]
+
+    @classmethod
+    def delivery_zip_ok(cls, value: str) -> bool:
+        return cls.normalize_zip(value) in cls.DELIVERY_ZIPS
 
     STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "").strip()
     STRIPE_PUBLISHABLE_KEY = os.getenv("STRIPE_PUBLISHABLE_KEY", "").strip()
@@ -119,17 +147,10 @@ class Config:
     BUSINESS_LOCALITY = os.getenv("BUSINESS_LOCALITY", "West Lake Hills").strip()
     BUSINESS_REGION = os.getenv("BUSINESS_REGION", "TX").strip()
     TAGLINE = ""
-    # Public pickup note (footer etc.). {dates} is e.g. "Sundays Dec 13 and 20".
-    PICKUP_NOTE_MARKET_DATES = (
-        "Pickup only at the Triangle Farmers Market on {dates}, 10am-2pm, "
-        "Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751. "
-        "Card only, no sampling."
-    )
-    # Used while no market Sundays are listed ahead.
+    # Public delivery note (footer etc.).
     PICKUP_NOTE = (
-        "Pickup only at the Triangle Farmers Market, Sundays 10am-2pm, "
-        "Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751. "
-        "Card only, no sampling. Next market dates are coming soon."
+        "Sunday local delivery only. There are no more farmers markets for the "
+        "rest of 2026. Orders for each Sunday close Wednesday 11:59 PM Central."
     )
     COTTAGE_FOOD_DISCLOSURE = (
         "THIS PRODUCT WAS PRODUCED IN A PRIVATE RESIDENCE THAT IS NOT "
@@ -144,21 +165,16 @@ class Config:
     STORY_PARAGRAPHS = [
         "Scratch Cookie Cottage is a small-batch bakery in the Austin / West Lake Hills area. Every cookie is mixed, scooped, and baked from scratch — no mixes, no shortcuts.",
         "We keep the menu focused: brown-butter chocolate chip, macadamia white chocolate, salted caramel chocolate pecan, and our savory-sweet White Miso Peanut Butter. When the season calls for it, a fifth cookie rotates through.",
-        "Order online anytime for pickup at the Triangle Farmers Market (Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751, near 45th and Guadalupe, Sundays 10am–2pm). Pickup only, card only, no sampling. Orders for each Sunday close Wednesday 11:59 PM Central — after that, pick the next market date and we’ll bake for you.",
+        "Order online anytime for Sunday local delivery in Austin and West Lake Hills. There are no more farmers markets for the rest of 2026. Orders for each Sunday close Wednesday 11:59 PM Central — after that, pick the next Sunday and we’ll bake for you.",
     ]
-    # /story pickup paragraph (replaces the default paragraph above), chosen by
-    # story_paragraphs(). {dates} is e.g. "Sundays Dec 13 and 20".
-    STORY_PICKUP_PARAGRAPH_MARKET_DATES = (
-        "Order online anytime for pickup at the Triangle Farmers Market on {dates} (10am-2pm, Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751). Pickup only, card only, no sampling. Orders for each Sunday close Wednesday 11:59 PM Central — after that, pick the next market date and we’ll bake for you."
-    )
-    # No market Sundays listed ahead.
-    STORY_PICKUP_PARAGRAPH_COMING_SOON = (
-        "We sell by pickup at the Triangle Farmers Market, Sundays 10am-2pm (Triangle Commons Pocket Park, 722 W. 46th St., Austin, TX 78751; pickup only, card only, no sampling). The next market dates are coming soon — check back here or follow us on Instagram."
+    # /story ordering paragraph (replaces the default paragraph above).
+    STORY_PICKUP_PARAGRAPH = (
+        "Order online anytime for Sunday local delivery. There are no more farmers markets for the rest of 2026, and we are currently offering Sunday local delivery only. Orders for each Sunday close Wednesday 11:59 PM Central — after that, pick the next Sunday and we’ll bake for you."
     )
     # Extra photos for /story. Paths relative to static/. Empty = use catalog cookie photos.
     STORY_IMAGES = []
 
-    # /markets is built from MARKET_SUNDAY_DATES by market_cards() below.
+    # /markets says there are no more farmers markets for the rest of 2026.
 
     DATABASE_PATH = os.getenv(
         "DATABASE_PATH",
@@ -240,20 +256,13 @@ class Config:
 
     @classmethod
     def pickup_note(cls, market_dates: str = "") -> str:
-        """market_dates: label for the upcoming market Sundays ('' = none)."""
-        if market_dates:
-            return cls.PICKUP_NOTE_MARKET_DATES.format(dates=market_dates)
+        """Public ordering note. market_dates is ignored (legacy argument)."""
         return cls.PICKUP_NOTE
 
     @classmethod
     def story_paragraphs(cls, market_dates: str = "") -> list:
         paragraphs = list(cls.STORY_PARAGRAPHS or [])
-        if market_dates:
-            replacement = cls.STORY_PICKUP_PARAGRAPH_MARKET_DATES.format(
-                dates=market_dates
-            )
-        else:
-            replacement = cls.STORY_PICKUP_PARAGRAPH_COMING_SOON
+        replacement = cls.STORY_PICKUP_PARAGRAPH
         return [
             replacement if ("Sunday" in p or "Triangle" in p) else p
             for p in paragraphs
@@ -261,25 +270,8 @@ class Config:
 
     @classmethod
     def market_cards(cls, market_dates: str = "") -> list:
-        """Cards for /markets: one card for the upcoming market Sundays
-        ([] when none are upcoming)."""
-        if not market_dates:
-            return []
-        market = cls.SUNDAY_MARKET
-        return [
-            {
-                "name": market["name"],
-                "area": f"{market['place']}, {market['address']}",
-                "when": f"{market_dates}, 10am-2pm",
-                "maps_url": market["maps_url"],
-                "notes": (
-                    "Pickup only, card only, no sampling. Order online and "
-                    "pick up your cookies at the market. Orders for each "
-                    "Sunday close Wednesday 11:59 PM Central."
-                ),
-                "active": True,
-            }
-        ]
+        """No market cards: there are no more farmers markets for the rest of 2026."""
+        return []
 
     @classmethod
     def cookie_catalog(cls) -> dict:

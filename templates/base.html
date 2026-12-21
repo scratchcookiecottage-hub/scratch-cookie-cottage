@@ -101,7 +101,7 @@
       </p>
       <p>
         {{ fulfillment_phrase[0] | upper }}{{ fulfillment_phrase[1:] }}.
-        {{ sunday_market.place }}, {{ sunday_market.address }}.
+        Orders for each Sunday close {{ cutoff_display() }} Central.
       </p>
       <p>
         <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
